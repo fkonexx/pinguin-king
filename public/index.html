@@ -30,18 +30,18 @@
       <button class="b ice" id="codeb">Гра за кодом<small>З друзями й ботами</small></button>
     </div>
     <div id="codep"><p class="offline">Кімнати працюють на твоєму хостингу. Тут можна грати в пісочниці.</p><button class="b ice sm online" id="create">Створити кімнату</button><form id="joinf" class="online"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Код" aria-label="Код кімнати"><button class="b ice sm">Увійти</button></form></div>
-    <button class="lnk" id="modesb">Усі 20 режимів і 3 фінали</button>
+    <button class="lnk" id="modesb">Усі 30 режимів і 3 фінали</button>
   </div>
 </section>
 
 <section id="lobby" class="scr">
-  <header><div><h2 id="ltitle"></h2><p id="lsub"></p></div><button class="b ice sm" id="copy">Скопіювати посилання</button><button class="b ghost sm" data-leave>Вийти</button></header>
+  <header><div><h2 id="ltitle"></h2><p id="lsub"></p><p id="rsum"></p></div><button class="b ice sm" id="copy">Скопіювати посилання</button><button class="b ghost sm" data-leave>Вийти</button></header>
   <footer>
     <div class="grp"><span class="cap">Твоя шапка</span><div class="sw" id="lsw"></div></div>
     <div class="grp host"><span class="cap">Боти</span><div class="seg"><button id="nobot" aria-label="Прибрати бота">−</button><b id="botn">0</b><button id="bot" aria-label="Додати бота">+</button></div></div>
     <div class="grp"><span class="cap">Що граємо</span><div class="seg wide" id="modeseg"><button data-one="0">Повний матч</button><button data-one="1">Один режим</button></div></div>
     <div class="grp gone"><span class="cap">Режим</span><button class="b ice sm" id="modeb"></button></div>
-    <div class="grp host"><span class="cap">Раундів і фінал</span><div class="seg" id="rounds"><button data-r="3">3</button><button data-r="5">5</button><button data-r="10">10</button></div></div>
+    <div class="grp"><span class="cap">Матч</span><button class="b ice sm" id="ruleb">Налаштування матчу</button></div>
     <button class="b gold host" id="start">Почати</button><p id="waith">Чекаємо, поки господар почне</p>
   </footer>
 </section>
@@ -65,12 +65,17 @@
 
 <section id="podium" class="scr"><h2></h2><div class="mbtn"><button class="b gold host" id="again">Зіграти ще</button><button class="b ghost" data-leave>У меню</button></div></section>
 
+<section id="rules"><div class="pan"><header><h2>Матч</h2><button class="b gold sm" id="rclose">Готово</button></header>
+  <div class="opt"><span><b>Раундів</b><small>І ще один фінал</small></span><div class="seg" id="rounds"><button data-r="3">3</button><button data-r="5">5</button><button data-r="10">10</button></div></div>
+  <div class="opt"><span><b>Складність</b><small id="dinfo"></small></span><div class="seg wide" id="diff"><button data-d="easy">Легкі</button><button data-d="medium">Середні</button><button data-d="hard">Важкі</button></div></div>
+  <div class="opt"><span><b>Старт раунду</b><small>Коли всі прочитали правила</small></span><div class="seg wide" id="mstart"><button data-m="0">Сам</button><button data-m="1">Господар</button></div></div>
+</div></section>
 <section id="sand" class="dim"><header><h2>Обери режим</h2><button class="b gold sm" id="sdone">Готово</button></header><div id="slist"></div><h3>Мутатор</h3><div id="smuts"></div></section>
 
 <section id="modes" class="scr dim"><header><h2>Режими</h2><button class="b ice sm" id="mclose">Закрити</button></header><div id="mlist"></div></section>
 
 <div id="rot"><svg viewBox="0 0 80 80"><rect x="26" y="8" width="28" height="52" rx="5" fill="none" stroke="currentColor" stroke-width="5"/><path d="M66 46a28 28 0 0 1-24 26m0 0 8-8m-8 8 9 5" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg><b>Поверни телефон</b><p>Лежачи арену видно краще.</p><button class="b ice sm" id="rotok">Грати так</button></div>
-<div id="net">Зв’язок зник. Повертаємось у гру…</div><div id="toast" role="status"></div>
+<div id="net">Зв’язок зник. Повертаємось у гру…</div><div id="toast" role="status"></div><div id="gfx">Відновлюю графіку…</div>
 <section id="pause"><h2>Пауза</h2><p></p><div class="mbtn"><button class="b gold host" id="resume">Продовжити</button><button class="b ice" data-set>Налаштування</button><button class="b ghost" data-leave>Вийти</button></div></section>
 <section id="settings" role="dialog" aria-label="Налаштування"><div class="pan"><header><h2>Налаштування</h2><button class="b gold sm" id="sclose">Готово</button></header>
   <label class="opt"><span><b>Гучність</b><small id="volt"></small></span><input type="range" id="vol" min="0" max="100" step="5"></label>

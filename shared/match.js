@@ -12,7 +12,7 @@ const DID = { dash: 'dashes', hop: 'hops', leap: 'hops', squat: 'squats', brake:
 export class Match {
   constructor({ rounds = 3, rng = Math.random, sandbox = false } = {}) {
     Object.assign(this, { rng, rounds, sandbox, single: null, players: [], host: null, phase: 'lobby', pt: 0, round: 0, t: 0, ev: [], rev: 1, nextId: 1,
-      mode: 'shove', mutator: null, R0: 11, g: {}, pads: [], wind: [0, 0], windTo: [0, 0], paused: false, resumeIn: 0, used: [], cards: [], sel: null, picked: false });
+      mode: 'shove', mutator: null, R0: 11, g: {}, pads: [], wind: [0, 0], windTo: [0, 0], paused: false, resumeIn: 0, used: [], cards: [], sel: null, picked: false, manual: false, go1: false, diff: ['easy', 'medium', 'hard'] });
   }
   touch() { this.rev++; }
   emit(k, o) { this.ev.push({ k, ...o }); }
@@ -53,10 +53,13 @@ export class Match {
       else if (c.a === 'color') { if (c.v === p.color) return null; if (this.players.some(q => q.color === c.v)) return 'Цей колір уже зайнятий'; if (COLORS.some(k => k.id === c.v)) p.color = c.v; }
       else if (host && c.a === 'bot') { if (!this.add({ bot: true })) return 'Кімната повна'; }
       else if (host && c.a === 'nobot') { const b = this.players.findLast(q => q.bot); if (b) this.remove(b.id); }
+      else if (host && c.a === 'diff' && Array.isArray(c.v)) { const d = ['easy', 'medium', 'hard'].filter(k => c.v.includes(k)); if (d.length) this.diff = d; }
+      else if (host && c.a === 'manual') this.manual = !!c.v;
       else if (host && c.a === 'rounds' && [3, 5, 10].includes(c.v)) this.rounds = c.v;
       else if (this.sandbox && c.a === 'single') { const k = c.v && modeById(c.v.mode); this.single = k?.ready ? { mode: k.id, mut: k.mutators.some(u => u.id === c.v.mut) ? c.v.mut : null } : null; }
       else if (host && c.a === 'start') { while (this.players.length < 4) this.add({ bot: true }); this.startMatch(); }
-    } else if (this.phase === 'play' && c.a === 'act') { if (p.ent) GAMES[this.mode].act?.(this, p, c.v); return null; }
+    } else if (this.phase === 'intro' && c.a === 'begin' && host && this.manual) this.go1 = true;
+    else if (this.phase === 'play' && c.a === 'act') { if (p.ent) GAMES[this.mode].act?.(this, p, c.v); return null; }
     else if (['stats', 'intro'].includes(this.phase) && c.a === 'ready') p.ready = true;
     else if (this.phase === 'stats' && this.single && c.a === 'lobby') this.toLobby();
     else if (this.phase === 'pick' && id === this.chooser && !this.picked && c.a === 'mode') this.pickMode(c.v);
@@ -71,8 +74,9 @@ export class Match {
     for (const p of this.players) { p.stars = 0; p.hist = []; }
     this.round = 0; this.duel = false; this.champion = null; this.result = null; this.used = [];
     if (this.single) return this.startRound(this.single.mode, this.single.mut);
-    const ready = MODES.filter(k => k.ready); this.startRound(ready[Math.floor(this.rng() * ready.length)].id, null);
+    const ready = this.pool(); this.startRound(ready[Math.floor(this.rng() * ready.length)].id, null);
   }
+  pool() { return MODES.filter(k => k.ready && this.diff.includes(k.diff)); }
   isFinal() { return !this.single && this.round === this.rounds + 1; }
   startRound(mode, mutator, only = null) {
     if (!only) { this.round++; this.used.push(mode); }
@@ -84,14 +88,14 @@ export class Match {
       p.ent = { x: Math.sin(a) * r, z: Math.cos(a) * r, y: 0, vx: 0, vz: 0, vy: 0, face: a + Math.PI, cd: 0, dashT: 0, sq: 0, giant: 0, fall: false, dead: false, outT: null, hitBy: null, hitT: -9, sc: 0, scT: 0, mark: 0, stun: 0, fin: false, has: 0, off: 0, slip: false, pose: 0, st: Object.fromEntries(STATS.map(k => [k, 0])) };
       p.inp = { x: 0, z: 0, dash: 0 }; p.ai = { next: 0, skill: 0.55 + this.rng() * 0.4 };
     });
-    this.phase = 'intro'; if (this.tri) this.mode = 'slide'; GAMES[this.mode].setup(this, list); this.go('intro');
+    this.go1 = false; this.phase = 'intro'; if (this.tri) this.mode = 'slide'; GAMES[this.mode].setup(this, list); this.go('intro');
   }
   step() {
     if (this.paused) { if (this.resumeIn > 0 && (this.resumeIn -= DT) <= 0) { this.resumeIn = 0; this.paused = false; this.touch(); } return; }
     this.pt += DT; for (const p of this.players) p.age++;
     const humans = this.players.filter(p => !p.bot && p.online), all = this.pt > 1 && humans.length && humans.every(p => p.ready);
     switch (this.phase) {
-      case 'intro': if (all && this.pt < INTRO - 3.2) { this.pt = INTRO - 3.2; this.touch(); } if (this.pt >= INTRO) this.go('play'); break;
+      case 'intro': { const w = INTRO - 3.2; if (this.manual && !this.go1) { this.pt = Math.min(this.pt, w - 0.3); break; } if ((all || this.go1) && this.pt < w) { this.pt = w; this.touch(); } } if (this.pt >= INTRO) this.go('play'); break;
       case 'play': this.sim(); break;
       case 'over': this.sim(true); if (this.pt >= 3.6) this.go(this.duel ? 'podium' : 'stats'); break;
       case 'stats': if (all || (!this.single && this.pt >= 45)) this.afterStats(); break;
@@ -117,7 +121,7 @@ export class Match {
       if (!e.fall && e.y <= 0) {
         for (const [i, d] of this.pads.entries()) if (hyp(e.x - d.x, e.z - d.z) < 1.1) { e.vy = 10.5; e.y = 0.01; e.vx *= 1.3; e.vz *= 1.3; this.emit('boing', { id: p.id, i }); }
         if (e.y <= 0 && hyp(e.x, e.z) > edge) this.drop(p, over);
-        else if (g.ground && !e.fin && !g.ground(this, p)) { if ((e.off += DT) > 0.13) { e.off = 0; this.drop(p, over); } } else e.off = 0;
+        else if (g.ground && !e.fin && !g.ground(this, p)) { if ((e.off += DT) > 0.2) { e.off = 0; this.drop(p, over); } } else e.off = 0;
       }
       if (e.fall && e.y < (g.sink ?? -1.6)) { e.dead = true; e.back = this.t + (g.respawn || Infinity); this.emit('splash', { id: p.id, x: e.x, z: e.z }); }
     }
@@ -195,10 +199,10 @@ export class Match {
     const fin = this.nextFinal = this.round === this.rounds;
     if (fin) { const low = Math.min(...this.players.map(p => p.stars)), l = this.players.filter(p => p.stars === low); this.chooser = l[Math.floor(this.rng() * l.length)].id; this.cards = FINALS.map(f => f.id); }
     else {
-      this.chooser = this.result.rows.at(-1).id; const sh = a => a.map(k => [this.rng(), k]).sort((a, b) => a[0] - b[0]).map(k => k[1]), ids = MODES.filter(k => k.ready).map(k => k.id);
+      this.chooser = this.result.rows.at(-1).id; const sh = a => a.map(k => [this.rng(), k]).sort((a, b) => a[0] - b[0]).map(k => k[1]), ids = this.pool().map(k => k.id);
       // спершу ще не зіграні; коли всі зіграно, починаємо коло знову
       if (ids.every(k => this.used.includes(k))) this.used = [this.mode];
-      const fresh = sh(ids.filter(k => !this.used.includes(k))), old = sh(ids.filter(k => this.used.includes(k) && k !== this.mode)); this.cards = [...fresh, ...old].slice(0, 2);
+      const fresh = sh(ids.filter(k => !this.used.includes(k))), old = sh(ids.filter(k => this.used.includes(k) && k !== this.mode)); this.cards = (fresh.length ? fresh : old).slice(0, 2);
     }
     this.sel = null; this.selMut = null; this.picked = false; this.go('pick');
   }
@@ -213,7 +217,7 @@ export class Match {
 
   // Повільний стан: надсилається лише тоді, коли щось змінилося
   state() {
-    return { rev: this.rev, paused: this.paused, resume: this.resumeIn > 0, phase: this.phase, pt: +this.pt.toFixed(2), round: this.round, rounds: this.rounds, final: this.isFinal(), duel: this.duel, fast: this.fast,
+    return { rev: this.rev, manual: this.manual, diff: this.diff, go1: this.go1, paused: this.paused, resume: this.resumeIn > 0, phase: this.phase, pt: +this.pt.toFixed(2), round: this.round, rounds: this.rounds, final: this.isFinal(), duel: this.duel, fast: this.fast,
       sandbox: this.sandbox, single: this.single, mode: this.mode, mut: this.mutator, time: GAMES[this.mode].time, leg: this.tri ? Math.min(3, this.tri.i + 1) : 0, tri: this.tri?.pts ?? null, gs: this.act().length ? GAMES[this.mode].full?.(this) ?? {} : {},
       host: this.host, R0: this.R0, pads: this.pads, winner: this.winner ?? null, champion: this.champion ?? null, result: this.result, chooser: this.chooser ?? null, cards: this.cards, sel: this.sel, selMut: this.selMut ?? null, picked: this.picked, nextFinal: !!this.nextFinal,
       ranking: this.ranking().map(p => p.id), players: this.players.map(p => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, stars: p.stars, hist: p.hist, ready: p.ready, inRound: !!p.ent })) };

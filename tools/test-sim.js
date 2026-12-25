@@ -25,3 +25,4 @@ for (let g = 0; g < 40; g++) {
 }
 const s = mk(5, { sandbox: true }); assert.equal(s.cmd(s.host ?? 1, { a: 'single', v: { mode: 'crab', mut: 'swap' } }), null); assert.equal(s.single.mode, 'crab'); s.startMatch(); assert.equal(s.mode, 'crab'); const o = mk(4); o.cmd(1, { a: 'single', v: { mode: 'crab' } }); assert.equal(o.single, null);
 console.log('Повних матчів: 40, дуелей:', duels, '— усе гаразд'); void modeById;
+const ez = mk(5, { rounds: 10 }); ez.diff = ['easy']; ez.startMatch(); const sn = []; let lp = ''; while (ez.phase !== 'podium') { ez.step(); ez.takeEvents(); if (ez.phase !== lp) { if (ez.phase === 'over' && !ez.duel) sn.push(ez.mode); lp = ez.phase; } } assert(sn.slice(0, 10).every(k => modeById(k).diff === 'easy') && new Set(sn).size === 11); console.log('Лише легкі:', sn.join(' '));

@@ -46,10 +46,12 @@ class Room {
     ws.send(JSON.stringify({ t: 'joined', code: this.code, id, token }));
     ws.send(JSON.stringify({ t: 'state', s: this.match.state() }));
   }
-  leave(ws) {
+  leave(ws, bye) {
     if (this.socks.get(ws.pid) !== ws) return;
-    this.socks.delete(ws.pid);
-    if (this.match.phase === 'lobby') { this.match.remove(ws.pid); for (const [t, id] of this.tokens) if (id === ws.pid) this.tokens.delete(t); }
+    this.socks.delete(ws.pid); const id = ws.pid;
+    // у лобі місце чекає півтори хвилини: господар може вийти в месенджер і надіслати посилання
+    if (this.match.phase === 'lobby' && !bye) { const p = this.match.get(id); if (p) { p.online = false; this.match.touch(); } setTimeout(() => { if (!this.socks.has(id) && this.match.phase === 'lobby') { this.match.remove(id); for (const [t, q] of this.tokens) if (q === id) this.tokens.delete(t); } }, 90000); }
+    else if (this.match.phase === 'lobby') { this.match.remove(ws.pid); for (const [t, id] of this.tokens) if (id === ws.pid) this.tokens.delete(t); }
     else this.match.setOnline(ws.pid, false);          // керування переймає бот, поки гравець не повернеться
     if (!this.socks.size) this.empty = Date.now();
   }
@@ -77,19 +79,19 @@ wss.on('connection', ws => {
     if (d.t === 'in') return ws.room?.match.input(ws.pid, +d.x, +d.z, !!d.d, +d.s, !!d.h);
     if (d.t === 'p') { if (Number.isFinite(d.c)) ws.send(`{"t":"p","c":${d.c}}`); return; }
     if (d.t === 'cmd' && ws.room) { const e = ws.room.match.cmd(ws.pid, d.c ?? {}); if (e) err(e); return; }
-    if (d.t === 'leave') { const r = ws.room; if (r) { r.leave(ws); ws.room = null; } return; }
+    if (d.t === 'leave') { const r = ws.room; if (r) { r.leave(ws, true); ws.room = null; } return; }
     if (ws.room) return;
     if (d.t === 'create') {
       if (rooms.size >= MAX_ROOMS) return err('Забагато кімнат. Спробуйте за хвилину.');
       let code; do code = Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join(''); while (rooms.has(code));
-      const r = new Room(code); rooms.set(code, r);
+      const r = new Room(code); rooms.set(code, r); r.owner = 1;
       return r.join(ws, r.match.add(d).id, randomBytes(12).toString('hex'));
     }
     if (d.t === 'join') {
       const r = rooms.get(String(d.code).toUpperCase());
       if (!r) return err('Кімнати з таким кодом немає');
       const known = typeof d.token === 'string' && r.tokens.get(d.token);
-      if (known && r.match.get(known)) { r.match.setOnline(known, true); return r.join(ws, known, d.token); }
+      if (known && r.match.get(known)) { r.match.setOnline(known, true); if (known === r.owner) { r.match.host = known; r.match.touch(); } return r.join(ws, known, d.token); }
       if (r.match.phase !== 'lobby') return err('Матч уже триває. Зачекайте, поки він закінчиться.');
       const p = r.match.add({ name: d.name, color: d.color });
       if (!p) return err('Кімната повна: грає щонайбільше 6 гравців');

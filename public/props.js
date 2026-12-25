@@ -1,12 +1,14 @@
 // Предмети режимів: краб, стіни, риба, морж, кулі, косатка, гора
 import * as T from './vendor/three.js';
-import { paint, put, ball, canvasTex, HEX, rnd, damp, crownMesh } from './scene.js';
+import { kill, paint, put, ball, canvasTex, HEX, rnd, damp, crownMesh } from './scene.js';
 import { setup2, update2, event2, TINT } from './props2.js';
+import { setup3, update3, event3, TINT3, RIM3, giftMesh } from './props3.js';
 import { shoreAt, hillY, TOP, arenaAt } from '../shared/physics.js';
 
 const skin = new T.MeshLambertMaterial({ vertexColors: true }), flat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+skin.cached = flat.cached = true;
 const UP = new T.Vector3(0, 1, 0), N = new T.Vector3(), Q = new T.Quaternion(), M = new T.Matrix4(), V = new T.Vector3(), W = new T.Vector3(), C = new T.Color();
-const geos = {}, geo = (k, f) => geos[k] ||= f(), merge = a => T.mergeGeometries(a);
+const geos = {}, geo = (k, f) => { const g = geos[k] ||= f(); g.cached = true; return g; }, merge = a => T.mergeGeometries(a);
 const crabGeo = () => geo('crab', () => { const r = '#e8402f', d = '#b52a20', p = [paint(ball(.5, 1.15, .62, .85), r), paint(ball(.4, .9, .3, .75).translate(0, -.14, .1), '#ffb38a')];
   for (const s of [-1, 1]) { p.push(paint(put(ball(.09, 1, 1, 1, 8, 6), s * .2, .47, .28), '#fff'), paint(put(ball(.045, 1, 1, 1, 6, 5), s * .2, .49, .36), '#14182b'), paint(put(new T.CylinderGeometry(.03, .03, .22, 5), s * .2, .34, .27), d), paint(put(new T.CylinderGeometry(.06, .08, .5, 6), s * .66, .1, .2, 0, 0, s * -.9), d), paint(put(ball(.24, .8, .62, 1.15, 8, 6), s * .88, .32, .34), r), paint(put(new T.ConeGeometry(.1, .34, 5), s * .8, .38, .68, 1.5), r), paint(put(new T.ConeGeometry(.08, .3, 5), s * .98, .36, .66, 1.5), d)); for (let i = 0; i < 3; i++) p.push(paint(put(new T.ConeGeometry(.055, .5, 5), s * .62, -.18, -.28 + i * .22, 0, 0, s * 2.3), d)); }
   return merge(p); });
@@ -16,20 +18,20 @@ const walrusGeo = () => geo('walrus', () => { const b = '#8a5a44', l = '#b98468'
   for (const s of [-1, 1]) p.push(paint(put(new T.ConeGeometry(.09, .75, 6), s * .2, .68, 1.66, Math.PI), '#fffbe8'), paint(put(ball(.09, 1, 1, 1, 8, 6), s * .3, 1.62, 1.5), '#10141f'), paint(put(ball(.5, .9, .2, .55, 8, 6), s * 1.15, .18, .5, 0, s * .5), b)); return merge(p); });
 const orcaGeo = () => geo('orca', () => { const k = '#141a2b', w = '#fff', p = [paint(ball(1.1, .85, .85, 2.3, 18, 12), k), paint(ball(.95, .78, .7, 2.05, 14, 10).translate(0, -.26, .25), w), paint(put(new T.ConeGeometry(.42, 1.25, 5).scale(.35, 1, 1), 0, 1.25, -.2, -.35), k), paint(put(ball(.75, 1.6, .18, .6, 10, 6), 0, 0, -2.6), k)]; for (const s of [-1, 1]) p.push(paint(put(ball(.26, .4, .55, 1.25, 8, 6), s * .72, .28, 1.35, 0, s * -.2), w), paint(put(ball(.55, 1, .16, .6, 8, 6), s * 1, -.45, .7, 0, s * .6, s * -.4), k)); return merge(p); });
 const snowGeo = () => geo('snow', () => { const g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, m = {}; for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(2)).join(), s = m[k] ||= rnd(.93, 1.05); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s); } g.deleteAttribute('uv'); g.computeVertexNormals(); const c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i += 3) { const s = rnd(.86, 1); for (let j = 0; j < 9; j += 3) c.set([s * .95, s * .98, 1], i * 3 + j); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; });
-let orcaTex, iceTex;
-const orcaShadow = () => orcaTex ||= canvasTex(256, g => { g.translate(128, 128); g.fillStyle = 'rgba(10,30,66,.95)'; g.shadowColor = 'rgba(10,30,66,.9)'; g.shadowBlur = 14; const e = (x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); }; e(0, 14, 34, 78); e(-46, 36, 32, 12, .6); e(46, 36, 32, 12, -.6); e(-22, -80, 26, 11, .45); e(22, -80, 26, 11, -.45); g.fillRect(-9, -84, 18, 40); });
+let orcaTex; const cacheTex = (n, f) => { const t = canvasTex(n, f); t.cached = true; return t; };
+const orcaShadow = () => orcaTex ||= cacheTex(256, g => { g.translate(128, 128); g.fillStyle = 'rgba(10,30,66,.95)'; g.shadowColor = 'rgba(10,30,66,.9)'; g.shadowBlur = 14; const e = (x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); }; e(0, 14, 34, 78); e(-46, 36, 32, 12, .6); e(46, 36, 32, 12, -.6); e(-22, -80, 26, 11, .45); e(22, -80, 26, 11, -.45); g.fillRect(-9, -84, 18, 40); });
 const disc = (r, color, op, inner = 0) => { const m = new T.Mesh(inner ? new T.RingGeometry(inner, r, 44) : new T.CircleGeometry(r, 40), new T.MeshBasicMaterial({ color, transparent: op < 1, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
 const CAP = 2600;
 
 export class Props {
   constructor(sc) { this.sc = sc; this.g = new T.Group(); sc.s.add(this.g); this.pools = {}; this.mode = ''; this.nq = new T.Quaternion(); this.tilt = [0, 0]; this.lift = 0; this.sea = -1.25; }
   setup(S) {
-    for (const o of [...this.g.children]) { this.g.remove(o); if (o.isInstancedMesh) o.dispose(); }
+    for (const o of [...this.g.children]) kill(o);
     this.pools = {}; this.S = S; this.mode = S.mode; this.mut = S.mut; this.R0 = S.R0; this.tilt = [0, 0]; this.lift = 0; this.sea = -1.25; this.o = {}; this.g.rotation.set(0, 0, 0); this.g.position.y = 0; this.bend = null; this.shade = false;
     const ice = this.sc.ice; ice.g.rotation.set(0, 0, 0); ice.g.position.y = 0; ice.g.visible = S.mode !== 'peak';
-    ice.mat.color.set({ trail: '#6d86d8', orca: '#b5ecf5', crab: '#fff3dc', plate: '#ffffff', snowball: '#ffffff', ...TINT }[S.mode] || '#ffffff');
-    const add = o => (this.g.add(o), o), rim = { crab: ['#ff6a4d', '#ffffff'], snowball: ['#ffffff', '#dcecf8'], orca: ['#1f4f8f', '#ffffff'], siege: ['#ffffff', '#c9dcf0'], chef: ['#ff8a3d', '#ffffff'], hidden: ['#dcecf8', '#ffffff'], photo: ['#ff3f7f', '#ffffff'], dig: ['#ffcb1f', '#ffffff'], octopus: ['#8d3fc4', '#ffffff'], ...(S.mut === 'walls' && { curling: ['#e5343d', '#ffffff'] }) }[S.mode];
-    setup2(this, S);
+    ice.mat.color.set({ trail: '#6d86d8', orca: '#b5ecf5', crab: '#fff3dc', plate: '#ffffff', snowball: '#ffffff', ...TINT, ...TINT3 }[S.mode] || '#ffffff');
+    const add = o => (this.g.add(o), o), rim = { crab: ['#ff6a4d', '#ffffff'], snowball: ['#ffffff', '#dcecf8'], orca: ['#1f4f8f', '#ffffff'], siege: ['#ffffff', '#c9dcf0'], chef: ['#ff8a3d', '#ffffff'], hidden: ['#dcecf8', '#ffffff'], photo: ['#ff3f7f', '#ffffff'], dig: ['#ffcb1f', '#ffffff'], octopus: ['#8d3fc4', '#ffffff'], ...RIM3, ...(S.mut === 'walls' && { curling: ['#e5343d', '#ffffff'] }) }[S.mode];
+    this.giftMesh = giftMesh; this.noIce = false; setup2(this, S); setup3(this, S);
     if (rim) { const n = 44, m = add(new T.InstancedMesh(new T.BoxGeometry(1, .8, .55), new T.MeshLambertMaterial(), n)); for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = this.R0 + .32; m.setMatrixAt(i, M.compose(V.set(Math.sin(a) * r, .22, Math.cos(a) * r), Q.setFromAxisAngle(UP, a), W.set(r * 6.2832 / n * .96, rnd(.8, 1.15), 1))); m.setColorAt(i, C.set(rim[i >> 1 & 1])); } }
     if (S.mode === 'trail') {
       const m = this.o.tr = add(new T.InstancedMesh(new T.BoxGeometry(.3, .8, .56).translate(0, .4, 0), new T.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: .12 }), CAP)); m.frustumCulled = false; M.makeScale(0, 0, 0); for (let i = 0; i < CAP; i++) { m.setMatrixAt(i, M); m.setColorAt(i, C.set('#fff')); }
@@ -55,7 +57,7 @@ export class Props {
   }
   crabGeo() { return crabGeo(); } walrusGeo() { return walrusGeo(); } orcaShadow() { return orcaShadow(); }
   wall(n, id, x, z, a) { const m = this.o.tr, i = n % CAP; if (!m) return; m.setMatrixAt(i, M.compose(V.set(x, 0, z), Q.setFromAxisAngle(UP, a), W.set(1, 1, 1))); m.setColorAt(i, C.set(HEX[this.S.players.find(p => p.id === id)?.color] || '#fff')); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
-  height(x, z) { return this.mode === 'plate' ? this.lift - this.tilt[0] * x - this.tilt[1] * z : this.mode === 'peak' ? hillY(Math.hypot(x, z), this.R0) : this.mode === 'dig' ? .15 : 0; }
+  height(x, z) { return this.mode === 'plate' ? this.lift - this.tilt[0] * x - this.tilt[1] * z : this.mode === 'peak' ? hillY(Math.hypot(x, z), this.R0) : this.mode === 'dig' ? .15 : this.mode === 'derby' ? .72 : 0; }
   // Нахил поверхні під пінгвіном
   slope(x, z) {
     if (this.mode === 'plate') N.set(this.tilt[0], 1, this.tilt[1]);
@@ -64,14 +66,14 @@ export class Props {
   }
   pool(k, list, make, upd) {
     const p = this.pools[k] ||= new Map(), ids = new Set(list.map(a => a[0]));
-    for (const [id, m] of p) if (!ids.has(id)) { this.g.remove(m); p.delete(id); }
+    for (const [id, m] of p) if (!ids.has(id)) { kill(m); p.delete(id); }
     for (const a of list) { let m = p.get(a[0]); if (!m) { m = make(a); m.age = 0; p.set(a[0], m); this.g.add(m); } upd(m, a); }
   }
   // Повертає радіус, який має бути видно в камері
   update(dt, time, v) {
     const g = v.g || {}, o = this.o, on = v.mode === 'play'; this.g.visible = on; this.sc.ice.g.visible = !on || (this.mode !== 'peak' && !this.noIce); this.last = v.ents;
     if (!on) { this.dark = null; this.sea = damp(this.sea, -1.25, 3, dt); this.tilt = [0, 0]; this.sc.ice.g.rotation.set(0, 0, 0); this.sc.ice.g.position.y = 0; return 11; }
-    if (this.S && !['shove', 'crab', 'trail', 'plate', 'snowball', 'orca', 'peak'].includes(this.mode)) return update2(this, dt, time, v, g);
+    if (this.S && !['shove', 'crab', 'trail', 'plate', 'snowball', 'orca', 'peak'].includes(this.mode)) { const a = update2(this, dt, time, v, g); return ['chairs', 'rain', 'gifts', 'bowling', 'derby', 'clock', 'memory', 'odd', 'cups', 'quiz', 'draw'].includes(this.mode) ? update3(this, dt, time, v, g) : a; }
     let R = this.mode === 'shove' ? arenaAt(v.t, this.R0, v.fast).R : this.R0; const name = id => HEX[v.players.find(p => p.id === id)?.color] || '#fff';
     if (this.mode === 'crab') this.pool('crab', g.c || [], () => new T.Mesh(crabGeo(), new T.MeshLambertMaterial({ vertexColors: true })), (m, [, h, x, z, y, f]) => {
       const e = h && v.ents.get(h); m.ph = (m.ph || 0) + dt * (4 + 26 / Math.max(.5, f)); const k = .5 + .5 * Math.sin(m.ph); if (e) { m.position.set(e.x, e.y + 2.45 + Math.abs(Math.sin(m.ph)) * .1, e.z); m.rotation.y = e.face; } else { m.position.set(x, Math.max(.35, y), z); m.rotation.y += dt * 12; }
@@ -97,7 +99,7 @@ export class Props {
   }
   fish(list, dt, time, drop) { this.pool('fish', list, a => new T.Mesh(a[1] === 2 ? puffGeo() : fishGeo(a[1]), skin), (m, [id, k, x, z]) => { m.age += dt; if (k === 2) { m.position.set(x, .75 + (drop ? Math.max(0, 1 - m.age / .45) * 6 : 0), z); m.rotation.y = time * 1.5; m.scale.setScalar(1 + Math.sin(time * 6 + id) * .1); return; } const dx = x - m.position.x, dz = z - m.position.z; if (Math.hypot(dx, dz) > .01) m.rotation.y = Math.atan2(dx, dz); const y = drop ? Math.max(0, 1 - m.age / .45) * 6 : 0; m.position.set(x, y + .38 + Math.abs(Math.sin(time * 7 + id)) * .22, z); m.rotation.z = Math.sin(time * 13 + id) * .45; m.scale.setScalar(k ? 1.6 : 1.1); }); }
   event(e, at) {
-    const fx = this.sc.fx, sc = this.sc; event2(this, e);
+    const fx = this.sc.fx, sc = this.sc; event2(this, e); event3(this, e);
     if (e.k === 'tr') this.wall(e.n, e.id, e.x, e.z, e.a);
     else if (e.k === 'trx' && this.o.tr) { M.makeScale(0, 0, 0); for (const n of e.n) this.o.tr.setMatrixAt(n % CAP, M); this.o.tr.instanceMatrix.needsUpdate = true; }
     else if (e.k === 'breach') { this.jump = 1; this.ja = rnd(0, 6); this.o.orca.position.set(e.x, -3, e.z); fx.burst(40, e.x, .2, e.z, 6, ['#fff', '#a8e4f7', '#5cc3e4'], { up: 12, size: 1.5, life: 1.2 }); sc.ring(e.x, .1, e.z, 5, '#fff'); sc.shake = .5; }

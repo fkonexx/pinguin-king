@@ -17,10 +17,10 @@ const ferry = {
   time: 60, respawn: 1.1,
   setup(m, act) { m.g = { sink: {} }; row(m, act, -12); },
   at: (m) => ({ x: -12, z: (m.rng() - 0.5) * 8, face: Math.PI / 2 }),
-  ground(m, p) { const e = p.ent; if (Math.abs(e.x) >= BANK) return true; const f = floeAt(e, m.t, m.mutator); return !!f && Math.abs(f.z) < 9.2 && !(m.g.sink[f.i] > 1.5); },
+  ground(m, p) { const e = p.ent; if (Math.abs(e.x) >= BANK) return true; const F = floes(m.t, m.mutator); return F.some(f => hyp(f.x - e.x, f.z - e.z) < f.r + 0.3 && !(m.g.sink[f.i] > 1.6)); },
   step(m, act) {
     const g = m.g;
-    if (m.mutator === 'sink') { const on = new Set(); for (const p of act) if (alive(p) && p.ent.y <= 0 && Math.abs(p.ent.x) < BANK) { const f = floeAt(p.ent, m.t, m.mutator); if (f) on.add(f.i); } for (let i = 0; i < 20; i++) g.sink[i] = clamp((g.sink[i] || 0) + (on.has(i) ? DT : -DT * 0.6), 0, 2); }
+    if (m.mutator === 'sink') { const on = new Set(); for (const p of act) if (alive(p) && p.ent.y <= 0 && Math.abs(p.ent.x) < BANK) { const f = floeAt(p.ent, m.t, m.mutator); if (f) on.add(f.i); } for (let i = 0; i < 25; i++) g.sink[i] = clamp((g.sink[i] || 0) + (on.has(i) ? DT : -DT * 0.6), 0, 2); }
     for (const p of act) {
       const e = p.ent; if (!alive(p) || e.y > 0.2) continue;
       if (m.tri) { path(m, p); if (e.x > BANK + 0.8) done(m, p); continue; }
@@ -49,7 +49,7 @@ const bridge = {
   setup(m, act) { m.g = { t: new Map(), n: 0 }; act.forEach((p, i) => { p.ent.x = -12; p.ent.z = (i - (act.length - 1) / 2) * 2; p.ent.face = Math.PI / 2; p.ent.stock = 3; p.ent.grow = 0; p.ent.lane = clamp(Math.round((p.ent.z + 6) / 2), 0, 6); }); },
   at: (m, p) => ({ x: -12, z: p.ent.lane * 2 - 6, face: Math.PI / 2 }),
   tile(m, e) { const [i, j] = cellOf(e.x, e.z); return i < 0 || i > 9 ? null : m.g.t.get(cid(i, j)); },
-  ground(m, p) { return Math.abs(p.ent.x) >= BANK || !!bridge.tile(m, p.ent); },
+  ground(m, p) { const e = p.ent; if (Math.abs(e.x) >= BANK - 0.25 || bridge.tile(m, e)) return true; for (const q of m.g.t.values()) if (Math.abs(q.x - e.x) < 1.25 && Math.abs(q.z - e.z) < 1.25) return true; return false; },
   del(m, q) { m.g.t.delete(q.c); m.emit('tilex', { c: q.c }); },
   step(m, act) {
     for (const p of act) {
@@ -135,14 +135,14 @@ const walrus = {
   step(m, act) {
     const g = m.g, two = m.mutator === 'two';
     if (m.t > g.at) {
-      if (g.s === 0) { g.s = 1; g.at = m.t + 0.55; g.fake = m.mutator === 'trick' && m.rng() < 0.45; m.emit('look', { s: 1 }); }
-      else if (g.s === 1) { if (g.fake) { g.s = 0; g.at = m.t + 0.8 + m.rng(); } else { g.s = 2; g.at = m.t + 1.2 + m.rng() * 0.8; g.k ^= 1; m.emit('look', { s: 2 }); } }
+      if (g.s === 0) { g.s = 1; g.at = m.t + 0.95; g.fake = m.mutator === 'trick' && m.rng() < 0.45; m.emit('look', { s: 1 }); }
+      else if (g.s === 1) { if (g.fake) { g.s = 0; g.at = m.t + 0.8 + m.rng(); } else { g.s = 2; g.kill = m.t + 0.55; g.at = m.t + 1.8 + m.rng() * 0.8; g.k ^= 1; m.emit('look', { s: 2 }); } }
       else { g.s = 0; g.at = m.t + (two ? 0.9 + m.rng() * 1.1 : 1.3 + m.rng() * 2); m.emit('look', { s: 0 }); }
     }
-    for (const p of act) { const e = p.ent; if (e.fin) continue; path(m, p); if (e.x > 11.4) { done(m, p); continue; } if (g.s === 2 && hyp(e.vx, e.vz) > 0.9 && e.y <= 0) { e.st.bad++; m.emit('spot', { id: p.id, x: e.x, z: e.z }); Object.assign(e, { x: Math.max(-12.4, e.x - 7), y: 5, vx: 0, vz: 0 }); stun(m, p, 0.8); } }
+    for (const p of act) { const e = p.ent; if (e.fin) continue; path(m, p); if (e.x > 11.4) { done(m, p); continue; } if (g.s === 2 && m.t > g.kill && hyp(e.vx, e.vz) > 1 && e.y <= 0) { e.st.bad++; m.emit('spot', { id: p.id, x: e.x, z: e.z }); Object.assign(e, { x: Math.max(-12.4, e.x - 7), y: 5, vx: 0, vz: 0 }); stun(m, p, 0.8); } }
     raceOver(m, act);
   },
-  bot(m, p) { const e = p.ent, g = m.g, ai = p.ai; if (e.fin) return [0, 0]; if (g.s) { ai.lag ??= m.t + (1 - ai.skill) * 0.75 + m.rng() * 0.3; if (m.t > ai.lag) return [0, 0, hyp(e.vx, e.vz) > 1]; return [1, 0]; } if (ai.lag) { ai.lag = undefined; ai.gap = m.t + m.rng() * 0.3; } return m.t < ai.gap ? [0, 0] : [1, (m.rng() - 0.5) * 0.3]; },
+  bot(m, p) { const e = p.ent, g = m.g, ai = p.ai; if (e.fin) return [0, 0]; if (g.s) { ai.lag ??= m.t + 0.5 + (1 - ai.skill) * 1.9 + m.rng() * 0.5; if (m.t > ai.lag) return [0, 0, hyp(e.vx, e.vz) > 1]; return [1, 0]; } if (ai.lag) { ai.lag = undefined; ai.gap = m.t + m.rng() * 0.3; } return m.t < ai.gap ? [0, 0] : [1, (m.rng() - 0.5) * 0.3]; },
   view: m => ({ _s: m.g.s, _k: m.g.k }),
 };
 
@@ -300,25 +300,6 @@ const fishing = {
   view: m => ({ f: m.act().map(({ id, ent: { f } }) => [id, 0, r2(f.ten), r2(f.zone || 0.5), r2(f.pr), f.s]), _s: m.g.s ? 1 : 0 }),
 };
 
-export const FIGS = { 'Рибка': '0000000 0011001 0111111 1111111 0111111 0011001 0000000', 'Серце': '0110110 1111111 1111111 1111111 0111110 0011100 0001000', 'Корона': '1001001 1001001 1101011 1111111 1111111 1111111 0000000', 'Ялинка': '0001000 0011100 0111110 0011100 0111110 1111111 0001000', 'Будинок': '0001000 0011100 0111110 1111111 0110110 0110110 0111110', 'Якір': '0011100 0011100 0001000 0111110 1001001 1101011 0111110', 'Гриб': '0011100 0111110 1111111 1111111 0011100 0011100 0011100', 'Ключ': '0011100 0110110 0011100 0001000 0001100 0001000 0001110', 'Човен': '0001000 0001100 0001110 0001000 1111111 0111110 0011100' };
-const figs = Object.values(FIGS).map(s => s.replace(/ /g, ''));
-const SEE = 3.6, CUT = 14, REV = 3;
-const sculpt = {
-  time: 99, bump: false,
-  setup(m, act) { ring(m, act, m.R0 * 0.72); m.g = { q: shuffle(m, figs.map((_, i) => i)).slice(0, 3), r: 0, t0: 0, b: {} }; sculpt.fresh(m, act); },
-  fresh(m, act) { for (const p of act) { m.g.b[p.id] = '1'.repeat(49); p.ai.next2 = 0; } },
-  want(m) { const f = figs[m.g.q[m.g.r]]; return m.mutator === 'flip' ? f.match(/.{7}/g).map(r => [...r].reverse().join('')).join('') : f; },
-  act(m, p, v) { const g = m.g, u = m.t - g.t0; if (u < SEE || u > SEE + CUT + 0.4 || !(v >= 0 && v < 49) || g.b[p.id][v] === '0') return; const cut = i => { g.b[p.id] = g.b[p.id].slice(0, i) + '0' + g.b[p.id].slice(i + 1); }; cut(v); p.ent.st.shots++; if (m.mutator === 'brittle' && m.rng() < 0.2) { const n = [v % 7 && v - 1, v % 7 < 6 && v + 1, v - 7, v + 7].filter(i => i > 0 && i < 49 && g.b[p.id][i] === '1'); if (n.length) { cut(pickOne(m, n)); } } m.emit('chip', { id: p.id }); },
-  step(m, act) {
-    const g = m.g, u = m.t - g.t0, w = sculpt.want(m);
-    if (u > SEE && u < SEE + CUT) for (const p of act) if ((p.bot || !p.online) && m.t > p.ai.next2) { p.ai.next2 = m.t + 0.42 + (1 - p.ai.skill) * 0.9; const b = g.b[p.id], left = [...b].map((c, i) => c === '1' && w[i] === '0' ? i : -1).filter(i => i >= 0); if (m.rng() < (1 - p.ai.skill) * 0.4) sculpt.act(m, p, Math.floor(m.rng() * 49)); else if (left.length) sculpt.act(m, p, pickOne(m, left)); }
-    if (u > SEE + CUT + 0.4 && !g.paid) { g.paid = true; const off = [...w].filter(c => c === '0').length; for (const p of act) { let good = 0, bad = 0; [...g.b[p.id]].forEach((c, i) => { if (c === '0') w[i] === '0' ? good++ : bad++; }); const v = Math.max(0, Math.round(10 * (good / off - bad / (49 - off) * 1.5))); add(m, p, v); p.ent.st.good += good; p.ent.st.bad += bad; p.ent.st.best = Math.max(p.ent.st.best, v); m.emit('eat', { id: p.id, x: p.ent.x, z: p.ent.z, n: v }); } }
-    if (u > SEE + CUT + REV) { if (++g.r > 2) { g.r = 2; m.over = true; return; } g.paid = false; g.t0 = m.t; sculpt.fresh(m, act); m.emit('deal', { i: g.r }); }
-  },
-  bot: () => [0, 0],
-  view(m) { const u = m.t - m.g.t0, s = u < SEE ? 0 : u < SEE + CUT ? 1 : 2; return { _n: m.g.r + 1, _s: s, _e: Math.max(0, Math.ceil((s ? SEE + CUT : SEE) - u)), _f: figs[m.g.q[m.g.r]], _w: s === 2 ? sculpt.want(m) : 0, _b: Object.entries(m.g.b).map(([k, v]) => [+k, v]) }; },
-};
-
 /* ЧАСТИНА 5 */
 const octopus = {
   time: 60, respawn: 1.6, size: 0.5,
@@ -355,4 +336,4 @@ const slide = {
 };
 const triathlon = { time: 1, setup() {}, step() {}, bot: () => [0, 0] };
 
-export const MORE = { ferry, bridge, siege, curling, walrus, chef, hidden, auction, echo, photo, disco, dig, fishing, sculpt, octopus, slide, triathlon };
+export const MORE = { ferry, bridge, siege, curling, walrus, chef, hidden, auction, echo, photo, disco, dig, fishing, octopus, slide, triathlon };

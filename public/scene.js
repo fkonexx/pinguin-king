@@ -22,8 +22,14 @@ export const ball = (r, sx, sy, sz, w = 14, h = 10) => new T.SphereGeometry(r, w
 const skin = new T.MeshLambertMaterial({ vertexColors: true });
 let bodyGeo, flipGeo, footGeo, crownGeo;
 // Один нерухомий пінгвін без шапки: з таких складається натовп
-export const crowdGeo = () => hatGeos.crowd ||= T.mergeGeometries([bodyGeo.clone(), ...[-1, 1].map(k => flipGeo.clone().rotateZ(k * .28).translate(k * .6, 1, .02)), ...[-1, 1].map(k => footGeo.clone().translate(k * .27, 0, .1))]);
-export const plainHat = () => hatGeos.plain ||= T.mergeGeometries([paint(put(new T.SphereGeometry(.47, 12, 6, 0, 7, 0, Math.PI / 2).scale(1, 1.08, 1), 0, 1.59, -.03, -.12), '#ffffff'), paint(put(new T.TorusGeometry(.45, .1, 6, 14), 0, 1.6, -.03, Math.PI / 2 - .12), '#e4e4e4'), paint(put(new T.IcosahedronGeometry(.19, 1), 0, 2.2, -.1), '#ffffff')]);
+export const crowdGeo = () => hatGeos.crowd ||= keep(T.mergeGeometries([bodyGeo.clone(), ...[-1, 1].map(k => flipGeo.clone().rotateZ(k * .28).translate(k * .6, 1, .02)), ...[-1, 1].map(k => footGeo.clone().translate(k * .27, 0, .1))]));
+export const plainHat = () => hatGeos.plain ||= keep(T.mergeGeometries([paint(put(new T.SphereGeometry(.47, 12, 6, 0, 7, 0, Math.PI / 2).scale(1, 1.08, 1), 0, 1.59, -.03, -.12), '#ffffff'), paint(put(new T.TorusGeometry(.45, .1, 6, 14), 0, 1.6, -.03, Math.PI / 2 - .12), '#e4e4e4'), paint(put(new T.IcosahedronGeometry(.19, 1), 0, 2.2, -.1), '#ffffff')]));
+const keep = g => (g.cached = true, g);
+// Прибирає об'єкт разом із його пам'яттю на відеокарті; спільні моделі (cached) лишаються
+export function kill(o) {
+  o.parent?.remove(o);
+  o.traverse(m => { if (m.isInstancedMesh) m.dispose(); if (m.geometry && !m.geometry.cached && !m.isSprite) m.geometry.dispose(); for (const x of [m.material].flat()) if (x && !x.cached) { if (x.map && !x.map.cached) x.map.dispose(); x.dispose(); } });
+}
 export const crownMesh = () => new T.Mesh(crownGeo, skin);
 const hatGeos = {};
 function penguinGeos() {
@@ -50,7 +56,7 @@ function penguinGeos() {
   const pts = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2; pts.push([a, i % 2 ? .5 : .26]); }
   const parts = [paint(new T.CylinderGeometry(.36, .33, .2, 10, 1, true), '#ffc72e')];
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; parts.push(paint(put(new T.ConeGeometry(.15, .34, 4), Math.sin(a) * .34, .2, Math.cos(a) * .34), '#ffc72e'), paint(put(ball(.055, 1, 1, 1, 6, 5), Math.sin(a) * .35, .39, Math.cos(a) * .35), '#ff5a6a')); }
-  crownGeo = T.mergeGeometries(parts);
+  crownGeo = T.mergeGeometries(parts); for (const g of [bodyGeo, flipGeo, footGeo, crownGeo]) g.cached = true; skin.cached = true;
 }
 function smooth(g) {      // спільні нормалі для вершин в одній точці
   const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, map = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i), c.getX(i)].map(v => v.toFixed(3)).join();
@@ -179,7 +185,7 @@ class Ice {
     for (const c of this.chunks) {
       const m = c.m;
       if (c.s < A.stage) {
-        if (!c.gone) { if ((c.d -= dt) < 0) { c.gone = true; m.material = this.mat; onCrack?.(c.x, c.z); } }
+        if (!c.gone) { if ((c.d -= dt * 2) < 0) { c.gone = true; m.material = this.mat; onCrack?.(c.x, c.z); } }
         else if (m.position.y > -6) { c.v += 7 * dt; m.position.y -= c.v * dt; m.rotation.x += c.r1 * dt * .9; m.rotation.z += c.r2 * dt * .9; } else m.visible = false;
       } else if (c.s === A.stage && A.warn > 0) { m.material = this.warnMat; const a = .02 + .06 * A.warn; m.position.set(c.x + rnd(-a, a) * .5, rnd(-a, a), c.z + rnd(-a, a) * .5); }
       else if (c.s === 3) { m.scale.set(A.melt, 1, A.melt); }
@@ -206,7 +212,7 @@ class Particles {
 }
 
 export class Scene {
-  constructor(canvas) {
+  constructor(canvas, onLost) {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(devicePixelRatio || 1, 1.5); this.r.setPixelRatio(this.pr);
     const s = this.s = new T.Scene(); this.cam = new T.PerspectiveCamera(38, 1, .5, 260);
@@ -221,7 +227,8 @@ export class Scene {
     // білі смуги, що показують напрям вітру над крижиною
     this.wv = [0, 0]; this.st = Array.from({ length: 24 }, () => ({ x: rnd(-13, 13), z: rnd(-13, 13), y: rnd(.6, 3), l: rnd(.6, 1.4), v: rnd(.8, 1.3) }));
     this.stm = new T.InstancedMesh(new T.BoxGeometry(.06, .03, 2.6), new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false }), 24); this.stm.frustumCulled = false; s.add(this.stm);
-    this.resize(); addEventListener('resize', () => this.resize());
+    this.resize(); for (const e of ['resize', 'orientationchange', 'pageshow']) addEventListener(e, () => { this.resize(); setTimeout(() => this.resize(), 350); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; onLost?.(true); }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.resize(); onLost?.(false); });
   }
   sea() {
     const g = new T.PlaneGeometry(300, 300, 46, 46).rotateX(-Math.PI / 2); this.wave = g.attributes.position; this.base = this.wave.array.slice();
@@ -239,7 +246,7 @@ export class Scene {
     this.st.forEach((p, i) => { p.x += x * 3.4 * p.v * dt; p.z += z * 3.4 * p.v * dt; if (Math.hypot(p.x, p.z) > 14) { const s = rnd(-11, 11), a = -Math.sqrt(Math.max(4, 169 - s * s)); p.x = x / sp * a - z / sp * s; p.z = z / sp * a + x / sp * s; } const e = Math.min(1, Math.max(.05, (14 - Math.hypot(p.x, p.z)) / 4)); this.stm.setMatrixAt(i, M4.compose(V.set(p.x, p.y, p.z), Q, V2.set(1, 1, p.l * e))); });
     this.stm.instanceMatrix.needsUpdate = true;
   }
-  resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  resize() { const w = Math.max(200, innerWidth || 0), h = Math.max(200, innerHeight || 0); this.sz = innerWidth + 'x' + innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   sync(players) {
     const ids = new Set(players.map(p => p.id));
     for (const [id, p] of this.p) if (!ids.has(id)) { p.dispose(this.s); this.p.delete(id); }
@@ -258,6 +265,7 @@ export class Scene {
   confetti() { for (let i = 0; i < 5; i++) this.fx.add(rnd(-6, 6), rnd(6, 9), rnd(-2, 3), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), COLORS[Math.random() * 9 | 0].hex, 2.6, .85, 3); }
   // v: {mode, players, me, ents:Map, t, fast, wind, ranking, hero}
   render(dt, v) {
+    if (this.lost) return; if (this.sz !== innerWidth + 'x' + innerHeight) this.resize();
     this.time += dt; const time = this.time, play = v.mode === 'play', pod = v.mode === 'podium';
     const w = this.wave.array, b = this.base; for (let i = 0; i < w.length; i += 3) w[i + 1] = Math.sin(b[i] * .32 + time * 1.1) * .22 + Math.cos(b[i + 2] * .27 + time * .8) * .24; this.wave.needsUpdate = true;
     for (const m of this.bergs) { m.position.y = m.b + (this.seaD || 0) + Math.sin(time * .7 + m.o) * .13; }
@@ -304,6 +312,7 @@ export class Scene {
     else if (v.mode === 'lobby') { const d = tall ? 25 : 14.5; px = Math.sin(this.time * .2) * 1.2; pz = d; py = 3.5; ly = tall ? .2 : .55; }
     else { const d = tall ? 9.2 : 6.6; pz = d; py = 2.3; const o = tall ? 0 : -asp * .95; px = o; lx = o; ly = tall ? .1 : 1.12; }
     if (this.last !== v.mode) { this.last = v.mode; if (v.mode !== 'play') { this.pos.set(px, py + 1.5, pz + 3); this.look.set(lx, ly, lz); } else { this.pos.set(px, py, pz); this.look.set(lx, ly, lz); } }
+    if (![px, py, pz].every(Number.isFinite)) return; if (![this.pos.x, this.pos.y, this.pos.z, this.zoom].every(Number.isFinite)) { this.pos.set(px, py, pz); this.look.set(lx, ly, lz); this.zoom = 11; this.zz = 11; }
     this.pos.set(damp(this.pos.x, px, k, dt), damp(this.pos.y, py, k, dt), damp(this.pos.z, pz, k, dt)); this.look.set(damp(this.look.x, lx, k, dt), damp(this.look.y, ly, k, dt), damp(this.look.z, lz, k, dt));
     this.shake = Math.max(0, this.shake - dt * 1.3); const q = this.still ? 0 : this.shake;
     this.cam.position.set(this.pos.x + rnd(-q, q), this.pos.y + rnd(-q, q), this.pos.z + rnd(-q, q)); this.cam.lookAt(this.look); const far = v.mode === 'play' ? this.pos.length() : 0; this.s.fog.near = 45 + far; this.s.fog.far = 150 + far;

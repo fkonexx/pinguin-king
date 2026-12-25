@@ -22,7 +22,7 @@ export const hillY = (r, R0) => { const s = clamp((r - 1.8) / (R0 * 1.15 - 1.8),
 
 // Прямокутні траси: біжимо зліва направо
 export const LX = 14, LZ = 7.5, BANK = 10;
-export const floes = (t, mut) => { const o = []; for (let c = 0; c < 5; c++) { const v = (1.5 + 0.4 * (c * 2 % 3)) * (mut === 'rapid' ? 1.65 : 1) * (c % 2 ? -1 : 1); for (let k = 0; k < 4; k++) { const z = ((k * 5 + c * 1.7 + v * t) % 20 + 20) % 20 - 10; o.push({ i: c * 4 + k, c, x: c * 4 - 8, z, v, r: 1.9 }); } } return o; };
+export const floes = (t, mut) => { const o = []; for (let c = 0; c < 5; c++) { const v = (1.5 + 0.4 * (c * 2 % 3)) * (mut === 'rapid' ? 1.65 : 1) * (c % 2 ? -1 : 1); for (let k = 0; k < 5; k++) { const z = ((k * 5.2 + c * 1.7 + v * t) % 26 + 26) % 26 - 13; o.push({ i: c * 5 + k, c, x: c * 4 - 8, z, v, r: 1.95 }); } } return o; };
 export const floeAt = (e, t, mut) => floes(t, mut).find(f => hyp(f.x - e.x, f.z - e.z) < f.r);
 export const powerAt = t => 0.5 - 0.5 * Math.cos(t * 2.5);
 // Клітинки «Скарбу під снігом»
@@ -47,7 +47,10 @@ export function envOf(c, p = {}) {
     case 'walrus': e.btn = 'brake'; e.box = [LX, LZ - 1]; e.acc = 0.42; if (c.mut === 'slick') { e.acc = 0.22; e.drag = 0.5; } break;
     case 'chef': e.btn = 'take'; e.wall = c.R0; e.core = 1.5; break;
     case 'hidden': e.btn = 'slap'; e.wall = c.R0; e.acc = 0.5; break;
-    case 'auction': case 'disco': case 'fishing': case 'sculpt': e.still = true; e.btn = 'none'; break;
+    case 'chairs': e.wall = c.R0; if (c.mark) { e.still = true; e.btn = 'none'; } break;
+    case 'rain': e.wall = c.R0; break;
+    case 'gifts': e.wall = c.R0; if (c.mut === 'skate') { e.acc = 1.3; e.drag = 0.8; } break;
+    case 'auction': case 'disco': case 'fishing': case 'draw': case 'bowling': case 'derby': case 'clock': case 'memory': case 'odd': case 'cups': case 'quiz': e.still = true; e.btn = 'none'; break;
     case 'echo': e.btn = 'shout'; e.wall = c.R0; e.acc = 0.8; break;
     case 'photo': e.btn = 'pose'; e.wall = c.R0; break;
     case 'dig': e.btn = 'dig'; e.wall = c.R0; e.acc = 0.85; break;

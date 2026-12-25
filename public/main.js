@@ -1,7 +1,7 @@
 import { Scene } from './scene.js';
 import { Match, INTRO } from '../shared/match.js';
 import { move, envOf, DT, CD, arenaAt } from '../shared/physics.js';
-import { COLORS, MODES, FINALS, modeById } from '../shared/modes.js';
+import { COLORS, MODES, FINALS, DIFF, modeById } from '../shared/modes.js';
 import { Panel } from './panels.js';
 import { sfx, unlock, setWind, setVolume, volume, loaded } from './audio.js';
 
@@ -16,10 +16,10 @@ const star = () => svg('<svg class="star" viewBox="0 0 24 24"><path d="m12 1 3.3
 const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? b : c;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); };
 
-const scene = new Scene($('#gl')); scene.still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const scene = new Scene($('#gl'), lost => { $('#gfx').classList.toggle('on', lost); clearTimeout(scene.lt); if (lost) scene.lt = setTimeout(() => location.reload(), 5000); }); scene.still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let me = { name: store('peng-name') || '', color: COLORS.some(c => c.id === store('peng-color')) ? store('peng-color') : 'red' };
 let game = null, S = null, phaseAt = 0, now = 0;
-const inp = { x: 0, z: 0, dash: 0, hold: false }, panel = new Panel(); panel.hat = c => hat(c);
+const inp = { x: 0, z: 0, dash: 0, hold: false }, panel = new Panel(); panel.hat = c => hat(c); panel.scene = scene;
 const info = () => modeById(S.leg ? 'triathlon' : S.mode) || {}, bits = f => ({ pose: !!(f & 64), stun: !!(f & 128), fin: !!(f & 256), mark: !!(f & 512), has: !!(f & 1024), slip: !!(f & 2048) });
 document.body.classList.toggle('preview', PREVIEW);
 const setTouch = t => { document.body.classList.toggle('touch', t); document.body.classList.toggle('mouse', !t); };
@@ -29,7 +29,7 @@ setTouch(matchMedia('(pointer:coarse)').matches);
 function mixG(A, B, k) {
   const o = {}; if (!A) return {};
   for (const n in A) {
-    const a = A[n], b = B?.[n]; if (!Array.isArray(a) || !Array.isArray(b)) { o[n] = a; continue; }
+    const a = A[n], b = B?.[n]; if (n[0] === '_') { o[n] = a; continue; } if (!Array.isArray(a) || !Array.isArray(b)) { o[n] = a; continue; }
     if (!Array.isArray(a[0]) && a.length) { o[n] = a.map((v, i) => v + ((b[i] ?? v) - v) * k); continue; }
     o[n] = a.map(p => { const q = b.find(t => t[0] === p[0]); return q ? p.map((v, i) => i < 2 || Math.abs(q[i] - v) > 4 ? v : v + (q[i] - v) * k) : p; });
   }
@@ -55,7 +55,7 @@ class Local {
   leave() {}
 }
 class Online {
-  constructor(hello) { this.hello = hello; this.id = null; this.lat = []; this.reset(); this.tries = 0; this.connect(); this.pt = setInterval(() => this.send({ t: 'p', c: Math.round(performance.now()) }), 1000); }
+  constructor(hello) { this.hello = hello; this.id = null; this.lat = []; this.reset(); this.tries = 0; this.connect(); this.heard = performance.now(); this.pt = setInterval(() => { this.send({ t: 'p', c: Math.round(performance.now()) }); if (this.id && this.ws.readyState <= 1 && performance.now() - this.heard > 6000) this.revive(); }, 1000); }
   get ping() { return this.lat.length && performance.now() - this.latAt < 3500 ? Math.round([...this.lat].sort((a, b) => a - b)[this.lat.length >> 1]) : null; }
   reset() { this.buf = []; this.evq = []; this.ents = new Map(); this.t = 0; this.w = [0, 0]; this.off = null; this.pred = null; this.hist = []; this.step = 0; this.acc = 0; this.ro = [0, 0, 0]; this.g = {}; }
   connect() {
@@ -67,6 +67,7 @@ class Online {
   send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
   cmd(c) { this.send({ t: 'cmd', c }); }
   msg(d) {
+    this.heard = performance.now();
     if (d.t === 'joined') { this.id = d.id; this.code = d.code; this.tries = 0; this.reset(); this.hello = { ...me, t: 'join', code: d.code, token: d.token }; sess('peng', JSON.stringify(this.hello)); $('#net').classList.remove('on'); try { history.replaceState(null, '', `?room=${d.code}`); } catch {} }
     else if (d.t === 'state') setState(d.s);
     else if (d.t === 'err') { toast(d.m); if (!this.id || $('#net').classList.contains('on')) quit(); }
@@ -89,6 +90,8 @@ class Online {
     if (this.pred.y < 0) this.pred.y = 0;
     if (far < 3) { this.ro[0] -= d.x; this.ro[1] -= d.y; this.ro[2] -= d.z; }
   }
+  // З'єднання мовчить (айфон згортав гру чи зникла мережа): під'єднуємось наново, не чекаючи браузера
+  revive() { if (this.dead || !this.id) return; const w = this.ws; w.onclose = w.onmessage = w.onopen = null; try { w.close(); } catch {} clearTimeout(this.rt); $('#net').classList.add('on'); this.heard = performance.now(); this.connect(); }
   update(dt) {
     if (S?.paused) return;
     const play = S?.phase === 'play', P = this.pred; let pressed = !!inp.dash;
@@ -108,7 +111,7 @@ class Online {
     }
     if (!play) inp.dash = 0;
     if (this.off == null || !this.buf.length) return;
-    const rt = this.t = Math.max(this.buf[0].t, now + this.off - .1), b = this.buf; let i = b.length - 1; while (i > 0 && b[i].t > rt) i--;
+    const rt = this.t = S?.phase === 'intro' ? this.buf.at(-1).t : Math.max(this.buf[0].t, now + this.off - .1), b = this.buf; let i = b.length - 1; while (i > 0 && b[i].t > rt) i--;
     const A = b[i], B = b[i + 1] || A, k = B.t > A.t ? Math.min(1, Math.max(0, (rt - A.t) / (B.t - A.t))) : 0; this.ents.clear();
     for (const p of A.e) {
       const q = B.e.find(z => z[0] === p[0]) || p, jump = Math.hypot(q[1] - p[1], q[2] - p[2]) > 4, l = n => jump ? q[n] : p[n] + (q[n] - p[n]) * k; let da = q[7] - p[7]; da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -137,11 +140,13 @@ function setState(s) {
   if (ch && ['play', 'over'].includes(s.phase) && !['intro', 'play'].includes(old?.phase)) { scene.ice.reset(s.R0, s.pads); scene.props.setup(s); panel.setup(s, game, inp); $('#card').className = ''; }   // повернення посеред раунду
   if (!ch && old && s.phase === 'play' && old.mode !== s.mode) { scene.ice.reset(s.R0, s.pads); scene.props.setup(s); panel.setup(s, game, inp); lastStage = 0; warned = -1; big(`Етап ${s.leg} з 3: ${['спуск', 'переправа', 'сутичка'][s.leg - 1]}`, 'pop txt'); sfx.turn(); }
   if (ch && !['intro', 'play', 'over'].includes(s.phase)) panel.clear();
+  if (ch && s.phase !== 'lobby') $('#rules').classList.remove('on');
   if (ch && s.phase === 'intro') intro();
   if (ch && s.phase === 'play') { big('Гайда!', 'pop'); sfx.go(); $('#card').className = ''; lastStage = 0; warned = -1; }
   if (ch && s.phase === 'over') { setWind(.1); big(s.winner === game.id ? 'Ти король крижини!' : `Раунд за гравцем ${P(s.winner).name}`, 'txt'); s.winner === game.id ? sfx.win() : sfx.lose(); }
   if (s.phase === 'stats') { if (ch) stats(); $('#next').textContent = mine()?.ready ? 'Чекаємо інших…' : s.single ? 'Ще раз' : 'Далі'; $('#other').style.display = s.single ? '' : 'none'; }
-  if (s.phase === 'intro') { $('#rdy').disabled = !!mine()?.ready; $('#rdy span').textContent = mine()?.ready ? 'Чекаємо інших' : 'Готовий'; }
+  if (s.phase === 'intro') { const hu = s.players.filter(p => !p.bot && p.online), rd = hu.filter(p => p.ready).length, boss = s.manual && isHost(); $('#rdy').disabled = s.manual ? s.go1 || (!boss && mine()?.ready) : !!mine()?.ready;
+    $('#rdy span').textContent = boss ? `Почати раунд${hu.length > 1 ? ` · готові ${hu.filter(p => p.ready && p.id !== s.host).length} з ${hu.length - 1}` : ''}` : mine()?.ready ? s.manual ? 'Чекаємо господаря' : 'Чекаємо інших' : 'Готовий'; void rd; }
   if (s.phase === 'pick') pick(ch || old.picked !== s.picked || old.sel !== s.sel, ch);
   if (ch && s.phase === 'podium') podium();
   if (['intro', 'play', 'over'].includes(s.phase)) chips();
@@ -152,23 +157,29 @@ function pauseUI(old) {
   if (S.resume && !old?.resume) { resumeT = performance.now() + 3000; p.n = 4; } if (!S.resume) { resumeT = 0; $('#pause h2').textContent = 'Пауза'; }
   $('#pause p').textContent = isHost() ? 'Гра чекає на тебе' : `Чекаємо, поки ${P(S.host)?.name ?? 'господар'} продовжить`;
 }
-function quit() { $('#pause').className = ''; panel.clear(); setWind(.1); game?.leave(); game = null; S = null; $('#net').classList.remove('on'); $('#labels').replaceChildren(); menu(); }
+function quit() { $('#pause').className = ''; $('#rules').classList.remove('on'); $('#sand').classList.remove('on'); panel.clear(); setWind(.1); game?.leave(); game = null; S = null; $('#net').classList.remove('on'); $('#labels').replaceChildren(); menu(); }
 function menu() { show('menu'); scene.sync([{ id: 0, color: me.color }]); swatches('#msw', me.color, []); $('#cname').textContent = `Шапка: ${COLORS.find(c => c.id === me.color).name.toLowerCase()}`; }
 function swatches(q, cur, busy) {
   $(q).replaceChildren(...COLORS.map(c => { const b = el('button', c.id === cur ? 'on' : busy.includes(c.id) ? 'busy' : '', hat(c.id)); b.type = 'button'; b.title = c.name; b.setAttribute('aria-label', c.name); b.setAttribute('aria-pressed', c.id === cur); b.onclick = () => { sfx.tap(); if (game) { game.cmd({ a: 'color', v: c.id }); if (!busy.includes(c.id)) me.color = c.id; } else me.color = c.id; store('peng-color', me.color); if (!game) menu(); }; return b; }));
 }
+const badge = k => el('em', 'df d-' + k.diff, DIFF[k.diff]);
+function rules() {
+  $$('#rounds button').forEach(b => b.classList.toggle('on', +b.dataset.r === S.rounds)); $$('#mstart button').forEach(b => b.classList.toggle('on', !!+b.dataset.m === S.manual)); $$('#diff button').forEach(b => b.classList.toggle('on', S.diff.includes(b.dataset.d)));
+  const d = S.diff.length === 3 ? 'усі режими' : S.diff.map(k => ({ easy: 'легкі', medium: 'середні', hard: 'важкі' })[k]).join(' і '); $('#rsum').textContent = `${S.rounds} ${plural(S.rounds, 'раунд', 'раунди', 'раундів')}, ${d}, ${S.manual ? 'раунд запускає господар' : 'раунд починається сам'}`;
+  const n = MODES.filter(k => S.diff.includes(k.diff)).length; $('#dinfo').textContent = `У матчі ${n} ${plural(n, 'режим', 'режими', 'режимів')}${n < S.rounds ? ', деякі повторяться' : ''}`; for (const b of $$('#rules .seg button')) b.disabled = !isHost();
+}
 function lobby() {
-  const n = S.players.length, code = game.code; $('#ltitle').textContent = code ? `Кімната ${code}` : 'Пісочниця'; $('#modeseg').parentNode.style.display = code ? 'none' : ''; $('#rounds').parentNode.classList.toggle('gone', !!S.single); $('#modeb').parentNode.classList.toggle('gone', !S.single);
+  const n = S.players.length, code = game.code; $('#ltitle').textContent = code ? `Кімната ${code}` : 'Пісочниця'; $('#modeseg').parentNode.style.display = code ? 'none' : '';  $('#modeb').parentNode.classList.toggle('gone', !S.single);
   $$('#modeseg button').forEach(b => b.classList.toggle('on', !!+b.dataset.one === !!S.single)); if (S.single) { const k = modeById(S.single.mode), u = k.mutators.find(u => u.id === S.single.mut); $('#modeb').textContent = k.name + (u ? ` · ${u.name}` : ''); }
   $('#lsub').textContent = `${n} ${plural(n, 'пінгвін', 'пінгвіни', 'пінгвінів')} із 6${n < 4 ? '. До чотирьох додамо ботів' : ''}`; $('#copy').style.display = code ? '' : 'none';
   swatches('#lsw', mine()?.color, S.players.filter(p => p.id !== game.id).map(p => p.color)); $('#botn').textContent = S.players.filter(p => p.bot).length;
-  $$('#rounds button').forEach(b => b.classList.toggle('on', +b.dataset.r === S.rounds)); $('#waith').style.display = isHost() ? 'none' : '';
+  rules(); $('#waith').style.display = isHost() ? 'none' : '';
 }
 const title = () => S.duel ? 'Дуель за корону' : S.leg ? `Етап ${S.leg} з 3` : S.single ? modeById(S.mode).name : S.final ? 'Фінал' : `Раунд ${S.round} з ${S.rounds}`;
 let count = 0, lastStage = 0, warned = -1, walked = 0, windVol = .1, clackT = 0, beat = 0;
 function intro() {
   S.final ? sfx.roll() : sfx.round(); count = 4; scene.ice.reset(S.R0, S.pads); scene.props.setup(S); panel.setup(S, game, inp); scene.fx.p.forEach(p => p.l = Math.min(p.l, .01)); $('#feed').replaceChildren(); $('#big').textContent = '';
-  const m = info(), mu = m.mutators.find(x => x.id === S.mut), c = $('#card'); c.children[0].textContent = S.single ? 'Пісочниця' : title() + (S.final && !S.duel ? ': зірок утричі більше' : ''); $('#tip').textContent = S.duel ? '' : m.tip || ''; $('#keys').textContent = `WASD або стрілки, пробіл: ${m.button.toLowerCase()}`; c.children[1].textContent = m.name;
+  const m = info(), mu = m.mutators.find(x => x.id === S.mut), c = $('#card'); c.children[0].textContent = S.single ? 'Пісочниця' : title() + (S.final && !S.duel ? ': зірок утричі більше' : ''); $('#tip').textContent = S.duel ? '' : m.tip || ''; $('#keys').textContent = m.noStick && m.noBtn ? '' : m.noStick ? `Пробіл: ${m.button.toLowerCase()}` : m.noBtn ? 'WASD або стрілки' : `WASD або стрілки, пробіл: ${m.button.toLowerCase()}`; c.children[1].textContent = m.name;
   c.children[2].textContent = S.duel ? 'Порівну зірок. Хто встоїть, той і король.' : m.goal; c.children[3].textContent = mu ? `${mu.name}: ${mu.text.toLowerCase()}` : ''; c.className = 'on';
   $('#windr').style.opacity = 0; $('#labels').replaceChildren();
   const IN = mine()?.inRound; $('#dash').style.visibility = IN && !m.noBtn ? '' : 'hidden'; $('#stick').style.visibility = IN && !m.noStick ? '' : 'hidden';
@@ -199,14 +210,14 @@ function pick(anim, first) {
   D.classList.toggle('wait', !my); D.classList.toggle('mine', I); D.style.setProperty('--w', HEX[ch.color]);
   $('#who').replaceChildren(hat(ch.color), el('div', '', el('b', '', I ? 'Обираєш ти!' : `Обирає ${ch.name}`), el('span', '', (S.nextFinal ? 'Попереду фінал. Обирає той, у кого найменше зірок' : 'Наступний раунд. Обирає той, хто був останнім'))));
   $('#pick h3').textContent = S.picked ? 'Обрано!' : sel ? (I ? 'Тепер обери мутатор' : 'Лишився мутатор') : S.nextFinal ? 'Фінал' : 'Режим';
-  $('#cards').replaceChildren(...S.cards.map(id => { const k = modeById(id), b = el('button', 'mc' + (S.sel === id ? ' sel' : S.sel ? ' no' : '') + (first ? '' : ' still'), el('b', '', k.name), el('p', '', k.goal)); b.disabled = !my; b.onclick = () => { sfx.tap(); game.cmd({ a: 'mode', v: id }); }; return b; }));
+  $('#cards').replaceChildren(...S.cards.map(id => { const k = modeById(id), b = el('button', 'mc' + (S.sel === id ? ' sel' : S.sel ? ' no' : '') + (first ? '' : ' still'), badge(k), el('b', '', k.name), el('p', '', k.goal)); b.disabled = !my; b.onclick = () => { sfx.tap(); game.cmd({ a: 'mode', v: id }); }; return b; }));
   $('#muts').replaceChildren(...(sel?.mutators.length ? [{ id: null, name: 'Без мутатора', text: 'Звичайні правила' }, ...sel.mutators] : []).map(u => { const b = el('button', 'mu' + (S.picked ? S.selMut === u.id ? ' sel' : ' no' : ''), el('b', '', u.name), el('span', '', u.text)); b.disabled = !my; b.onclick = () => { sfx.tap(); game.cmd({ a: 'mut', v: u.id }); }; return b; }));
   if (S.picked) sfx.picked(); else if (first) { sfx.pick(); if (I) { sfx.go(); navigator.vibrate?.([80, 60, 80]); } } $('.bar').style.visibility = S.picked ? 'hidden' : '';
 }
 // Вибір окремого режиму в пісочниці
 function sand() {
   const c = S.single || { mode: 'shove', mut: null }, k = modeById(c.mode), set = (mode, mut) => { sfx.tap(); game.cmd({ a: 'single', v: { mode, mut } }); setState(game.m.state()); sand(); };
-  $('#slist').replaceChildren(...[...MODES, ...FINALS].filter(q => q.ready).map(q => { const b = el('button', 'mc still' + (q.id === c.mode ? ' sel' : ''), FINALS.includes(q) ? el('em', '', 'Фінал') : '', el('b', '', q.name), el('p', '', q.goal)); b.onclick = () => set(q.id, null); return b; }));
+  $('#slist').replaceChildren(...['easy', 'medium', 'hard'].flatMap(d => [el('h3', 'd-' + d, DIFF[d]), ...[...MODES, ...FINALS].filter(q => q.diff === d).map(q => { const b = el('button', 'mc still' + (q.id === c.mode ? ' sel' : ''), FINALS.includes(q) ? el('em', '', 'Фінал') : '', el('b', '', q.name), el('p', '', q.goal)); b.onclick = () => set(q.id, null); return b; })]));
   $('#smuts').replaceChildren(...[{ id: null, name: 'Без мутатора', text: 'Звичайні правила' }, ...k.mutators].map(u => { const b = el('button', 'mu still' + (u.id === c.mut ? ' sel' : ''), el('b', '', u.name), el('span', '', u.text)); b.onclick = () => set(c.mode, u.id); return b; }));
 }
 function podium() {
@@ -218,6 +229,7 @@ function onEvent(e) {
   const x = e.x ?? game.ents.get(e.id)?.x ?? 0;
   if (e.k === 'hit') { sfx.hit(e.pw, x); if (my && e.pw > 5) navigator.vibrate?.(25); } else if (e.k === 'splash') sfx.splash(x, e.id === game.id); else sfx[e.k]?.(x);
   if (['eat', 'cook', 'gem', 'ring', 'catch', 'boss', 'chest'].includes(e.k)) pop3(e.x, e.z, e.n ? `+${e.n}` : '0', e.id); if (e.k === 'puffer') pop3(e.x, e.z, '−2', e.id); if (e.k === 'bite' || e.k === 'chomp') pop3(e.x, e.z, '−1', e.id);
+  if (e.k === 'pins') { pop3(e.x, e.z, `+${e.n}`, e.id); if (e.s && e.id === game.id) big('Страйк!', 'pop txt'); } if (e.k === 'boot') pop3(e.x, e.z, '−1', e.id);
   if (e.k === 'chest') big(e.id === game.id ? 'Скарб твій!' : `${P(e.id)?.name}: +3!`, 'pop txt'); if (e.k === 'boom') pop3(e.x, e.z, '−1', e.id);
   if (e.k === 'fin') big(e.id === game.id ? 'Фініш!' : `${P(e.id)?.name} на фініші`, 'pop txt'); if (e.id === game.id) { if (e.k === 'spot') big('Помітили!', 'pop txt'); if (e.k === 'found') big('Тебе викрили!', 'pop txt'); if (e.k === 'oops') big('Це не гравець!', 'pop txt'); if (e.k === 'gull') big('Чайка вкрала рибу!', 'pop txt'); }
   if (e.k === 'found' && e.by === game.id) big(`Викрито: ${P(e.id)?.name}!`, 'pop txt'); if (e.k === 'end') big(`Кидок ${e.i + 1}`, 'pop txt'); if (e.k === 'goal') pop3(e.x, e.z, `+${e.v}`, e.id); if (e.k === 'drat') pop3(x, game.ents.get(e.id)?.z ?? 0, '−1', e.id);
@@ -227,16 +239,16 @@ function onEvent(e) {
 }
 function hud(hdt) {
   const el0 = now - phaseAt, t = game.t || 0;
-  if (S.phase === 'intro') { const c = Math.ceil(INTRO - el0), left = String(Math.max(0, c - 3)); if ($('#rdy b').textContent !== left) $('#rdy b').textContent = left; if (c <= 3 && c < count && c > 0) { count = c; $('#card').classList.add('off'); big(String(c), 'pop'); sfx.tick(); } $('#timer b').textContent = ''; $('#timer span').textContent = ''; $('#warn').className = ''; }
-  if (S.phase === 'play') { const A = S.mode === 'shove' ? arenaAt(t, S.R0, S.fast) : { warn: 0, stage: 0 }; $('#timer b').textContent = ['auction', 'curling', 'photo', 'sculpt'].includes(S.mode) ? '' : S.mode === 'orca' ? game.g._z || (game.g.l ?? '') : Math.max(0, Math.ceil(S.time - t)); $('#timer span').textContent = S.mode === 'orca' && game.g.o ? (game.g._z ? 'Готуйтеся!' : `Косатка: ${P(game.g.o)?.name} · ${game.g._q} з ${game.g._n}`) : title();
+  if (S.phase === 'intro') { const c = Math.ceil(INTRO - el0), left = S.manual && !S.go1 ? '' : String(Math.max(0, c - 3)); if ($('#rdy b').textContent !== left) $('#rdy b').textContent = left; if (c <= 3 && c < count && c > 0) { count = c; $('#card').classList.add('off'); big(String(c), 'pop'); sfx.tick(); } $('#timer b').textContent = ''; $('#timer span').textContent = ''; $('#warn').className = ''; }
+  if (S.phase === 'play') { const A = S.mode === 'shove' ? arenaAt(t, S.R0, S.fast) : { warn: 0, stage: 0 }; $('#timer b').textContent = ['auction', 'curling', 'photo', 'draw', 'chairs', 'bowling', 'clock', 'cups', 'quiz'].includes(S.mode) ? '' : S.mode === 'orca' ? game.g._z || (game.g.l ?? '') : Math.max(0, Math.ceil(S.time - t)); $('#timer span').textContent = S.mode === 'orca' && game.g.o ? (game.g._z ? 'Готуйтеся!' : `Косатка: ${P(game.g.o)?.name} · ${game.g._q} з ${game.g._n}`) : title();
     for (const c of game.g.c || []) { clackT -= hdt; if (clackT <= 0) { clackT = Math.max(.12, Math.min(.8, c[5] * .1)); sfx.clack(c[2], c[1] === game.id); } }
     $('#warn').className = A.warn > 0 ? 'on' : ''; if (A.warn > 0 && warned !== A.stage) { warned = A.stage; sfx.creak(); } if (A.stage > lastStage) { lastStage = A.stage; sfx.crack(); } } else $('#warn').className = '';
   const w = game.w, wp = w ? Math.hypot(...w) : 0; $('#windr').style.opacity = Math.min(1, wp / 1.5); if (wp > .1) $('#windr').style.transform = `rotate(${Math.atan2(w[0], -w[1]).toFixed(3)}rad)`;
   const wl = S.phase === 'play' ? Math.round((.1 + wp * .2) * 10) / 10 : .1; if (wl !== windVol) setWind(windVol = wl);
   for (const c of $('#chips').children) { const e = game.ents.get(+c.dataset.id); c.classList.toggle('out', !!e && (e.fall || e.dead)); if (e && info().score) { const v = String(S.leg ? S.tri?.[c.dataset.id] ?? 0 : Math.floor(e.sc)), b = c.lastChild; if (b.textContent !== v) b.textContent = v; } }
   const m = game.ents.get(game.id); if (m && S.phase === 'play' && !m.fall && !m.dead && m.y < .1 && Math.hypot(inp.x, inp.z) > .2) { walked += Math.hypot(m.vx, m.vz) * hdt; if (walked > 1.5) { walked = 0; sfx.step(m.x); } }
-  const btn = m ? envOf(ctx(game.g, game.id, t, [0, 0], m), m).btn : 'dash', bt = S.mode === 'snowball' ? 'Поштовх' : S.mode === 'fishing' ? 'Тягнути' : S.mode === 'disco' ? 'Стрибок' : btn === 'place' ? `Плитка ×${game.g._k?.find(k => k[0] === game.id)?.[1] ?? 0}` : { leap: 'Стрибок', snow: 'Кидок', launch: 'Пуск', brake: 'Гальмо', take: 'Узяти', slap: 'Ляпас', shout: 'Крик', pose: 'Поза', dig: 'Копати', none: '…', dash: 'Ривок', hop: 'Стрибок', squat: 'Присісти', throw: 'Кинути', strike: 'Удар' }[btn]; if ($('#dash span').textContent !== bt) $('#dash span').textContent = bt;
-  const r = m ? 1 - Math.min(1, m.cd / CD[btn]) : 0; beat = panel.update(hdt, t, game.ents, game.id); $('#dash').style.setProperty('--c', r); $('#dash').classList.toggle('rdy', r >= 1 && !m?.fall && !m?.dead);
+  const btn = m ? envOf(ctx(game.g, game.id, t, [0, 0], m), m).btn : 'dash', bt = S.mode === 'snowball' ? 'Поштовх' : S.mode === 'fishing' ? 'Тягнути' : S.mode === 'disco' ? 'Стрибок' : S.mode === 'bowling' ? 'Пуск' : S.mode === 'derby' ? 'Вперед' : S.mode === 'clock' ? 'Стоп' : btn === 'place' ? `Плитка ×${game.g._k?.find(k => k[0] === game.id)?.[1] ?? 0}` : { leap: 'Стрибок', snow: 'Кидок', launch: 'Пуск', brake: 'Гальмо', take: 'Узяти', slap: 'Ляпас', shout: 'Крик', pose: 'Поза', dig: 'Копати', none: '…', dash: 'Ривок', hop: 'Стрибок', squat: 'Присісти', throw: 'Кинути', strike: 'Удар' }[btn]; if ($('#dash span').textContent !== bt) $('#dash span').textContent = bt;
+  const r = m ? 1 - Math.min(1, m.cd / CD[btn]) : 0; beat = panel.update(hdt, t, game.ents, game.id, S.phase === 'intro'); $('#dash').style.setProperty('--c', r); $('#dash').classList.toggle('rdy', r >= 1 && !m?.fall && !m?.dead);
 }
 function labels() {
   const L = $('#labels'), on = S && ['lobby', 'intro', 'play', 'over', 'podium'].includes(S.phase); if (!on) { if (L.children.length) L.replaceChildren(); return; }
@@ -248,14 +260,22 @@ function labels() {
 /* ---------- Керування ---------- */
 const stick = $('#stick'), knob = $('#stick i'), keys = new Set(); let sid = null, sx = 0, sy = 0;
 const active = () => S && ['intro', 'play', 'over'].includes(S.phase);
+for (const t of ['touchend', 'click']) addEventListener(t, unlock, { passive: true });      // айфон вмикає звук лише після відпускання пальця
+const letGo = () => { sid = null; inp.x = inp.z = 0; inp.hold = false; knob.style.transform = ''; stick.style.cssText = stick.style.visibility ? `visibility:${stick.style.visibility}` : ''; };
+const settle = () => { if (!document.activeElement?.matches?.('input')) { scrollTo(0, 0); document.body.scrollTop = 0; } };
+for (const e of ['focusout', 'resize', 'orientationchange']) addEventListener(e, () => { settle(); setTimeout(settle, 300); });
+for (const e of ['gesturestart', 'dblclick']) document.addEventListener(e, v => v.preventDefault(), { passive: false });
+document.addEventListener('visibilitychange', () => { letGo(); keys.clear(); if (document.hidden) return; settle(); prev = performance.now(); unlock(); if (game?.revive && performance.now() - game.heard > 2500) game.revive(); });
+addEventListener('pageshow', e => { if (e.persisted) game?.revive?.(); });
 addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' && e.isPrimary && sid !== null) letGo();      // палець загубився: джойстик не залипає
   unlock(); if (e.pointerType === 'touch') setTouch(true);
   if (!active() || e.pointerType === 'mouse' || sid !== null || e.clientX > innerWidth * .55 || e.target.closest('button')) return;
   sid = e.pointerId; const r = stick.offsetWidth / 2; sx = Math.max(r + 6, e.clientX); sy = Math.min(innerHeight - r - 6, Math.max(r + 6, e.clientY)); Object.assign(stick.style, { left: sx - r + 'px', top: sy - r + 'px', bottom: 'auto' }); steer(e);
 });
 function steer(e) { const R = stick.offsetWidth * .42, dx = e.clientX - sx, dy = e.clientY - sy, l = Math.hypot(dx, dy) || 1, k = Math.min(1, l / R); inp.x = l < 6 ? 0 : dx / l * k; inp.z = l < 6 ? 0 : dy / l * k; knob.style.transform = `translate(${dx / l * k * R}px,${dy / l * k * R}px)`; }
 addEventListener('pointermove', e => { if (e.pointerId === sid) steer(e); });
-const up = e => { if (e.pointerId === sid) { sid = null; inp.x = inp.z = 0; knob.style.transform = ''; stick.removeAttribute('style'); } };
+const up = e => { if (e.pointerId === sid) { sid = null; inp.x = inp.z = 0; knob.style.transform = ''; letGo(); } };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 const hold = v => { inp.hold = v; }; $('#dash').addEventListener('pointerdown', e => { e.preventDefault(); inp.dash = 1; hold(true); panel.press(4); try { e.target.setPointerCapture?.(e.pointerId); } catch {} }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#dash').addEventListener(k, () => hold(false));
 const kd = () => { const h = (...a) => a.some(k => keys.has(k)) ? 1 : 0, x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'), z = h('KeyS', 'ArrowDown') - h('KeyW', 'ArrowUp'), l = Math.hypot(x, z) || 1; inp.x = x / l; inp.z = z / l; };
@@ -269,10 +289,14 @@ const begin = g => { sfx.tap(); game = g; document.activeElement?.blur(); if (st
 $('#bots').onclick = () => begin(new Local()); $('#codeb').onclick = () => { sfx.tap(); $('#codep').classList.toggle('on'); }; $('#create').onclick = () => begin(new Online({ ...me, t: 'create' }));
 $('#joinf').onsubmit = e => { e.preventDefault(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 4) return toast('Код складається з 4 літер'); begin(new Online({ ...me, t: 'join', code: c })); };
 $$('[data-leave]').forEach(b => { b.addEventListener('click', () => { if (b.id === 'exit' && !b.armed) { b.armed = true; toast('Натисни ще раз, щоб вийти'); setTimeout(() => b.armed = false, 2600); return; } quit(); }); });
-for (const [id, c] of [['bot', { a: 'bot' }], ['nobot', { a: 'nobot' }], ['start', { a: 'start' }], ['next', { a: 'ready' }], ['rdy', { a: 'ready' }], ['again', { a: 'again' }], ['other', { a: 'lobby' }]]) $('#' + id).onclick = () => { sfx.tap(); game?.cmd(c); };
+for (const [id, c] of [['bot', { a: 'bot' }], ['nobot', { a: 'nobot' }], ['start', { a: 'start' }], ['next', { a: 'ready' }],  ['again', { a: 'again' }], ['other', { a: 'lobby' }]]) $('#' + id).onclick = () => { sfx.tap(); game?.cmd(c); };
 $$('#rounds button').forEach(b => b.onclick = () => { sfx.tap(); game.cmd({ a: 'rounds', v: +b.dataset.r }); });
+$$('#mstart button').forEach(b => b.onclick = () => { sfx.tap(); game.cmd({ a: 'manual', v: !!+b.dataset.m }); });
+$$('#diff button').forEach(b => b.onclick = () => { sfx.tap(); const d = b.dataset.d, v = S.diff.includes(d) ? S.diff.filter(k => k !== d) : [...S.diff, d]; if (!v.length) return toast('Лиши хоча б одну складність'); game.cmd({ a: 'diff', v }); });
+$('#ruleb').onclick = () => { sfx.tap(); $('#rules').classList.add('on'); }; $('#rclose').onclick = () => { sfx.tap(); $('#rules').classList.remove('on'); };
 $$('#modeseg button').forEach(b => b.onclick = () => { sfx.tap(); if (+b.dataset.one) { if (!S.single) { game.cmd({ a: 'single', v: { mode: store('peng-mode') || 'crab', mut: null } }); if (!game.m.single) game.cmd({ a: 'single', v: { mode: 'crab', mut: null } }); setState(game.m.state()); } sand(); $('#sand').classList.add('on'); } else game.cmd({ a: 'single', v: null }); });
 $('#modeb').onclick = () => { sfx.tap(); sand(); $('#sand').classList.add('on'); }; $('#sdone').onclick = () => { sfx.tap(); store('peng-mode', S.single.mode); $('#sand').classList.remove('on'); };
+$('#rdy').onclick = () => { sfx.tap(); game?.cmd({ a: S.manual && isHost() ? 'begin' : 'ready' }); };
 $('#copy').onclick = () => { const u = `${location.origin}/?room=${game.code}`; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано'), () => toast(u)); };
 $$('.tabs button').forEach(b => b.onclick = () => { sfx.tap(); $$('.tabs button').forEach(q => q.classList.toggle('on', q === b)); $('#stats').classList.toggle('r', b.dataset.tab === 'round'); });
 $('#pausb').onclick = () => { sfx.tap(); game?.cmd({ a: 'pause', v: true }); }; $('#resume').onclick = () => { sfx.tap(); game?.cmd({ a: 'pause', v: false }); };
@@ -301,7 +325,7 @@ function pingUI() {
 }
 setInterval(pingUI, 500); syncSet();
 $('#modesb').onclick = () => { $('#modes').classList.add('on'); }; $('#mclose').onclick = () => $('#modes').classList.remove('on');
-$('#mlist').append(...MODES.map(m => el('div', 'mc' + (m.ready ? ' rdy' : ''), el('b', '', m.name), el('p', '', m.goal), el('small', '', `Кнопка: ${m.button.toLowerCase()}. Мутатори: ${m.mutators.map(x => x.name.toLowerCase()).join(', ')}`))), el('h3', '', 'Фінали'), ...FINALS.map(m => el('div', 'mc rdy', el('b', '', m.name), el('p', '', m.goal))));
+$('#mlist').append(...['easy', 'medium', 'hard'].flatMap(d => [el('h3', 'd-' + d, DIFF[d]), ...MODES.filter(m => m.diff === d).map(m => el('div', 'mc rdy', el('b', '', m.name), el('p', '', m.goal), el('small', '', `Мутатори: ${m.mutators.map(x => x.name.toLowerCase()).join(', ')}`)))]), el('h3', '', 'Фінали'), ...FINALS.map(m => el('div', 'mc rdy', badge(m), el('b', '', m.name), el('p', '', m.goal))));
 let rotOk = false; $('#rotok').onclick = () => { rotOk = true; }; let wake; const awake = async () => { try { wake ??= await navigator.wakeLock?.request('screen'); wake?.addEventListener('release', () => wake = null, { once: true }); } catch {} };
 
 /* ---------- Темрява й туман ---------- */
@@ -322,11 +346,12 @@ export function tick(ms) {
   if (game && S && play && !hold) hud(dt);
   if (ph === 'pick') { const c = P(S.chooser); $('.bar i').style.transform = `scaleX(${Math.max(0, 1 - (now - phaseAt) / (c?.bot || !c?.online ? 9 : 45))})`; }
   const key = `${ph}${!!(game && S && isHost())}`; if (key !== btnKey) { btnKey = key; $('#pausb').style.display = S && isHost() && !['lobby', 'podium'].includes(ph) ? '' : 'none'; $('#fsb').style.display = fsCan && (!S || ['lobby', 'podium'].includes(ph)) ? '' : 'none'; }
-  scene.render(hold ? 0 : dt, { mode: !S ? 'menu' : play ? 'play' : ph === 'pick' ? 'stats' : ph, players: S ? S.players : [{ id: 0, color: me.color }], me: game?.id, ents: game?.ents, t: ph === 'intro' ? 0 : game?.t ?? 0, fast: S?.fast, wind: play ? game?.w : null, ranking: S?.ranking, winner: ph === 'over' ? S.winner : null, g: play ? game?.g : null, beat, leg: S?.leg, noArrow: !!(S && play && ['hidden', 'auction', 'sculpt'].includes(S.mode)), holder: play && !!game?.g?.c?.some(c => c[1] === game.id), intro: ph === 'intro' ? .02 + (now - phaseAt) / 2.2 : 0 });
+  scene.render(hold ? 0 : dt, { mode: !S ? 'menu' : play ? 'play' : ph === 'pick' ? 'stats' : ph, players: S ? S.players : [{ id: 0, color: me.color }], me: game?.id, ents: game?.ents, t: ph === 'intro' ? 0 : game?.t ?? 0, fast: S?.fast, wind: play ? game?.w : null, ranking: S?.ranking, winner: ph === 'over' ? S.winner : null, g: play ? game?.g : null, beat, leg: S?.leg, noArrow: !!(S && play && ['hidden', 'auction', 'draw', 'clock', 'memory', 'odd', 'cups', 'quiz'].includes(S.mode)), holder: play && !!game?.g?.c?.some(c => c[1] === game.id), tp: S?.mode === 'ferry' && game?.buf?.length ? Math.max(0, game.buf.at(-1).t + (now - game.gotAt) + .05) : undefined, intro: ph === 'intro' ? .02 + (now - phaseAt) / 2.2 : 0 });
   darken(play); labels(); $('#rot').classList.toggle('on', !!play && !rotOk && document.body.classList.contains('touch') && innerHeight > innerWidth);
 }
 window.game = { get S() { return S; }, get g() { return game; }, scene, tick, loaded, stop: false };
-(function loop(t) { requestAnimationFrame(loop); if (!window.game.stop) { tick(t ?? performance.now()); if (S && now % 5 < .02) awake(); } })();
+let fails = 0;
+(function loop(t) { requestAnimationFrame(loop); if (!window.game.stop) { try { tick(t ?? performance.now()); fails = 0; } catch (e) { if (!fails++) console.error(e); } if (S && now % 5 < .02) awake(); } })();
 menu();
 const room = new URLSearchParams(location.search).get('room'), saved = JSON.parse(sess('peng') || 'null');
 if (!PREVIEW && saved && (!room || saved.code === room)) game = new Online(saved); else if (!PREVIEW && room) { $('#code').value = room; $('#codep').classList.add('on'); toast('Обери шапку й натисни «Увійти»'); }

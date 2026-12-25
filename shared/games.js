@@ -34,7 +34,7 @@ export function brawl(m, p, act, safe) {
 }
 
 const shove = {
-  time: 75, elim: true, edge: m => arenaAt(m.t, m.R0, m.fast).R + 0.15,
+  time: 75, elim: true, edge: m => arenaAt(m.t - 0.55, m.R0, m.fast).R + 0.4,
   setup(m) {
     m.g = { next: 3 }; if (m.mutator !== 'tramp') return;
     const a = m.rng() * 6.28; for (let i = 0; i < 3; i++) m.pads.push({ x: Math.sin(a + i * 2.094) * m.R0 * 0.3, z: Math.cos(a + i * 2.094) * m.R0 * 0.3 });
@@ -101,7 +101,7 @@ const crab = {
 /* Стіна росте за кожним. Точки лежать у сітці, щоб швидко шукати сусідів */
 const CELL = 1, key = (x, z) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
 const trail = {
-  size: 2.5, time: 90, elim: true, edge: m => m.mutator === 'portal' ? Infinity : m.R0 + 0.1, bump: false,
+  size: 2.5, time: 90, elim: true, edge: m => m.mutator === 'portal' ? Infinity : m.R0 + 0.4, bump: false,
   setup(m, act) { m.g = { p: new Map(), grid: new Map(), n: 0 }; for (const q of act) { q.ent.face += Math.PI / 2; q.ent.lx = q.ent.x; q.ent.lz = q.ent.z; q.ent.run = 0; } },
   hit(m, x, z, id, now, R = 0.52) {
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of m.g.grid.get(key(x + i * CELL, z + j * CELL)) || []) if (hyp(q.x - x, q.z - z) < R && (q.id !== id || now - q.t > 0.5)) return q; return null;
@@ -134,7 +134,7 @@ const trail = {
 
 /* Крижина хилиться від ваги, риба з'їжджає */
 const plate = {
-  power: 1.35, sink: -3.4, time: 45, respawn: 2, edge: m => m.R0 + 0.1,
+  power: 1.35, sink: -3.4, time: 45, respawn: 2, edge: m => m.R0 + 0.35,
   setup(m) { m.g = { t: [0, 0], v: [0, 0], f: [], n: 0, next: 0.4, gold: 6, w: m.mutator === 'walrus' ? { x: 0, z: 0, face: 0, to: spot(m, m.R0 * 0.7) } : null }; },
   fish(m, k, at) { const s = at || spot(m, m.R0 * 0.6); m.g.f.push({ id: ++m.g.n, k, x: s.x, z: s.z, vx: 0, vz: 0, t: m.t }); },
   step(m, act) {
@@ -245,7 +245,7 @@ const orca = {
 
 /* Фінал: секунди на вершині */
 const peak = {
-  sink: -1, time: 50, respawn: 1.8, power: 1.45, edge: m => shoreAt(m.t, m.R0),
+  sink: -1, time: 50, respawn: 1.8, power: 1.45, edge: m => shoreAt(m.t, m.R0) + 0.4,
   setup(m) { m.g = {}; },
   at(m) { const a = m.rng() * 6.283, r = shoreAt(m.t, m.R0) * 0.82; return { x: Math.sin(a) * r, z: Math.cos(a) * r, face: a + Math.PI }; },
   step(m, act) { const p = nearest(act.filter(p => alive(p) && p.ent.y < 0.4 && hyp(p.ent.x, p.ent.z) < TOP), { x: 0, z: 0 }); m.g.k = p?.id ?? 0; if (p) { const a = Math.floor(p.ent.sc); add(m, p, DT); if (Math.floor(p.ent.sc) > a) m.emit('top', { id: p.id }); } },
@@ -260,5 +260,6 @@ const peak = {
 };
 
 import { MORE } from './games2.js';
+import { EASY } from './games3.js';
 export const GAMES = { shove, crab, trail, plate, snowball, orca, peak };
-export const allGames = () => Object.assign(GAMES, MORE);
+export const allGames = () => Object.assign(GAMES, MORE, EASY);
