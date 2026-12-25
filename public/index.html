@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Пінгвіни: Король крижини</title>
+<meta name="claude:search" content="Тривимірна гра-змагання з пінгвінами в кольорових шапках. Гравець виштовхує суперників із крижини, що тане, заробляє зірки, дивиться статистику між раундами й обирає мутатори. Арена, гра на телефоні, battle, party game, sumo на льоду, грати з ботами.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14244f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Пінгвіни">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Крижана арена"></canvas>
+<canvas id="dark" aria-hidden="true" style="display:none"></canvas>
+<div id="labels" aria-hidden="true"></div><div id="white"></div>
+
+<section id="menu" class="scr">
+  <div class="mcol">
+    <h1><span>Пінгвіни</span><small>Король крижини</small></h1>
+    <label class="fld"><span>Твоє ім’я</span><input id="name" maxlength="12" autocomplete="off" placeholder="Пінгвін"></label>
+    <div class="fld"><span id="cname">Шапка</span><div class="sw" id="msw"></div></div>
+    <div class="mbtn two">
+      <button class="b gold" id="bots">Пісочниця<small>З ботами, без сервера</small></button>
+      <button class="b ice" id="codeb">Гра за кодом<small>З друзями й ботами</small></button>
+    </div>
+    <div id="codep"><p class="offline">Кімнати працюють на твоєму хостингу. Тут можна грати в пісочниці.</p><button class="b ice sm online" id="create">Створити кімнату</button><form id="joinf" class="online"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Код" aria-label="Код кімнати"><button class="b ice sm">Увійти</button></form></div>
+    <button class="lnk" id="modesb">Усі 20 режимів і 3 фінали</button>
+  </div>
+</section>
+
+<section id="lobby" class="scr">
+  <header><div><h2 id="ltitle"></h2><p id="lsub"></p></div><button class="b ice sm" id="copy">Скопіювати посилання</button><button class="b ghost sm" data-leave>Вийти</button></header>
+  <footer>
+    <div class="grp"><span class="cap">Твоя шапка</span><div class="sw" id="lsw"></div></div>
+    <div class="grp host"><span class="cap">Боти</span><div class="seg"><button id="nobot" aria-label="Прибрати бота">−</button><b id="botn">0</b><button id="bot" aria-label="Додати бота">+</button></div></div>
+    <div class="grp"><span class="cap">Що граємо</span><div class="seg wide" id="modeseg"><button data-one="0">Повний матч</button><button data-one="1">Один режим</button></div></div>
+    <div class="grp gone"><span class="cap">Режим</span><button class="b ice sm" id="modeb"></button></div>
+    <div class="grp host"><span class="cap">Раундів і фінал</span><div class="seg" id="rounds"><button data-r="3">3</button><button data-r="5">5</button><button data-r="10">10</button></div></div>
+    <button class="b gold host" id="start">Почати</button><p id="waith">Чекаємо, поки господар почне</p>
+  </footer>
+</section>
+
+<section id="hud" class="scr">
+  <div id="chips"></div><div id="timer"><b></b><span></span></div>
+  <div id="windr"><svg viewBox="0 0 40 40"><path d="M20 4 32 20H25V36H15V20H8Z" fill="currentColor"/></svg></div>
+  <div id="feed"></div><div id="warn">Край крижини тане!</div>
+  <div id="stick"><i></i></div><button id="dash"><span>Ривок</span></button>
+  <div id="card"><p></p><h2></h2><p class="goal"></p><div class="mut"></div><p id="tip"></p><button class="b gold sm" id="rdy"><span>Готовий</span> <b></b></button></div><div id="big"></div><div id="pill"></div><div id="panel"></div>
+  <p id="keys">WASD або стрілки, пробіл — ривок</p>
+</section>
+
+<section id="stats" class="scr dim">
+  <div class="stt"><h2></h2><div class="tabs"><button data-tab="table" class="on">Таблиця</button><button data-tab="round">Цей раунд</button></div></div>
+  <div class="stb"><div id="table"></div><div id="roundt"></div><aside id="awards"></aside></div>
+  <div class="stf"><p id="mine"></p><button class="b ghost" id="other">Інший режим</button><button class="b gold" id="next">Далі</button></div>
+</section>
+
+<section id="pick" class="scr dim"><div id="who"></div><div id="cards"></div><h3>Обери мутатор</h3><div id="muts"></div><div class="bar"><i></i></div></section>
+
+<section id="podium" class="scr"><h2></h2><div class="mbtn"><button class="b gold host" id="again">Зіграти ще</button><button class="b ghost" data-leave>У меню</button></div></section>
+
+<section id="sand" class="dim"><header><h2>Обери режим</h2><button class="b gold sm" id="sdone">Готово</button></header><div id="slist"></div><h3>Мутатор</h3><div id="smuts"></div></section>
+
+<section id="modes" class="scr dim"><header><h2>Режими</h2><button class="b ice sm" id="mclose">Закрити</button></header><div id="mlist"></div></section>
+
+<div id="rot"><svg viewBox="0 0 80 80"><rect x="26" y="8" width="28" height="52" rx="5" fill="none" stroke="currentColor" stroke-width="5"/><path d="M66 46a28 28 0 0 1-24 26m0 0 8-8m-8 8 9 5" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg><b>Поверни телефон</b><p>Лежачи арену видно краще.</p><button class="b ice sm" id="rotok">Грати так</button></div>
+<div id="net">Зв’язок зник. Повертаємось у гру…</div><div id="toast" role="status"></div>
+<section id="pause"><h2>Пауза</h2><p></p><div class="mbtn"><button class="b gold host" id="resume">Продовжити</button><button class="b ice" data-set>Налаштування</button><button class="b ghost" data-leave>Вийти</button></div></section>
+<section id="settings" role="dialog" aria-label="Налаштування"><div class="pan"><header><h2>Налаштування</h2><button class="b gold sm" id="sclose">Готово</button></header>
+  <label class="opt"><span><b>Гучність</b><small id="volt"></small></span><input type="range" id="vol" min="0" max="100" step="5"></label>
+  <button class="opt" id="oping" role="switch"><span><b>Показувати пінг</b><small>Затримка до сервера в мілісекундах</small></span><i class="tg"></i></button>
+  <button class="opt" id="ofs" role="switch"><span><b>На весь екран</b><small id="fst">Ховає панелі браузера</small></span><i class="tg"></i></button>
+</div></section>
+<div class="corner"><div id="ping"><i></i><i></i><i></i><b></b></div><button id="pausb" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button><button id="fsb" aria-label="На весь екран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-set aria-label="Налаштування"><svg viewBox="0 0 24 24"><path d="M4 7h7M17 7h3M4 17h3M13 17h7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="7" r="3" stroke="currentColor" stroke-width="3"/><circle cx="10" cy="17" r="3" stroke="currentColor" stroke-width="3"/></svg></button><button id="exit" data-leave aria-label="Вийти з матчу"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

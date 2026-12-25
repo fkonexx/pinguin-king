@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: penguins
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
